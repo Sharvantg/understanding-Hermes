@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Understanding Hermes — A Field Guide to How Agent Harnesses Are Built</title>
+<style>
+  :root{
+    --bg:#faf8f3; --paper:#fffdf8; --ink:#23201b; --muted:#6b655b;
+    --accent:#b8860b; --accent2:#8a6d1f; --line:#e6e0d4;
+    --code-bg:#1f1d18; --code-ink:#f3eede; --jargon:#eef4ff; --jargon-line:#b9cdf0;
+    --key:#fff7e0; --key-line:#e8cf86; --note:#f0f7f0; --note-line:#bcd9bc;
+    --warn:#fdf0ee; --warn-line:#e7bdb4;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;
+    font-size:18px; line-height:1.65;
+  }
+  .layout{display:flex; max-width:1240px; margin:0 auto; gap:0;}
+  nav.toc{
+    position:sticky; top:0; align-self:flex-start; height:100vh; overflow-y:auto;
+    width:290px; min-width:290px; padding:28px 18px 60px 24px;
+    border-right:1px solid var(--line); background:var(--paper);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    font-size:14px; line-height:1.45;
+  }
+  nav.toc h2{font-size:13px; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:18px 0 8px;}
+  nav.toc a{display:block; color:var(--ink); text-decoration:none; padding:4px 8px; border-radius:6px;}
+  nav.toc a:hover{background:#f1ead9; color:var(--accent2);}
+  nav.toc a.sub{padding-left:20px; color:var(--muted); font-size:13px;}
+  nav.toc .brand{font-family:Georgia,serif; font-size:20px; color:var(--accent2); margin-bottom:2px;}
+  nav.toc .brand small{display:block; font-family:-apple-system,sans-serif; font-size:11px; color:var(--muted); letter-spacing:.04em; text-transform:uppercase; margin-top:4px;}
+  main{flex:1; min-width:0; padding:54px 60px 120px; background:var(--paper);}
+  .wrap{max-width:760px; margin:0 auto;}
+  h1{font-size:40px; line-height:1.15; margin:0 0 6px; letter-spacing:-.01em;}
+  .subtitle{font-size:20px; color:var(--muted); font-style:italic; margin:0 0 30px;}
+  h2{font-size:30px; margin:64px 0 4px; padding-top:14px; letter-spacing:-.01em; border-top:1px solid var(--line);}
+  .mod-tag{font-family:-apple-system,sans-serif; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--accent); margin-top:60px;}
+  h3{font-size:23px; margin:38px 0 6px;}
+  h4{font-size:18px; margin:26px 0 4px; font-family:-apple-system,sans-serif; color:var(--accent2);}
+  p{margin:14px 0;}
+  a{color:var(--accent2);}
+  code{font-family:"SF Mono",Menlo,Consolas,monospace; font-size:.86em; background:#f0ebdd; padding:1px 6px; border-radius:5px;}
+  pre{background:var(--code-bg); color:var(--code-ink); padding:18px 20px; border-radius:10px; overflow-x:auto; font-size:14px; line-height:1.55; margin:18px 0;}
+  pre code{background:none; padding:0; color:inherit; font-size:14px;}
+  .box{border-radius:10px; padding:16px 20px; margin:22px 0; font-size:16.5px; line-height:1.6;}
+  .box p{margin:8px 0;}
+  .box .label{font-family:-apple-system,sans-serif; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.1em; display:block; margin-bottom:6px;}
+  .jargon{background:var(--jargon); border:1px solid var(--jargon-line);}
+  .jargon .label{color:#2c5cab;}
+  .key{background:var(--key); border:1px solid var(--key-line);}
+  .key .label{color:var(--accent2);}
+  .note{background:var(--note); border:1px solid var(--note-line);}
+  .note .label{color:#3c7a3c;}
+  .warn{background:var(--warn); border:1px solid var(--warn-line);}
+  .warn .label{color:#b14a36;}
+  .qa{background:#f4f0fb; border:1px solid #d6c9ee;}
+  .qa .label{color:#6f4bb0;}
+  table{border-collapse:collapse; width:100%; margin:20px 0; font-size:15px; font-family:-apple-system,sans-serif;}
+  th,td{border:1px solid var(--line); padding:9px 12px; text-align:left; vertical-align:top;}
+  th{background:#f3ecdb; font-weight:600;}
+  blockquote{border-left:3px solid var(--accent); margin:18px 0; padding:2px 18px; color:var(--muted); font-style:italic;}
+  hr{border:none; border-top:1px solid var(--line); margin:40px 0;}
+  .lead{font-size:21px; line-height:1.55; color:#3a352d;}
+  ul,ol{margin:14px 0; padding-left:26px;}
+  li{margin:7px 0;}
+  .filepath{font-family:"SF Mono",Menlo,monospace; font-size:.82em; color:var(--accent2); background:#f6f0e2; padding:1px 6px; border-radius:5px;}
+  footer{margin-top:80px; padding-top:24px; border-top:1px solid var(--line); font-family:-apple-system,sans-serif; font-size:13px; color:var(--muted);}
+  .small{font-size:14px; color:var(--muted);}
+  @media (max-width:900px){
+    nav.toc{display:none}
+    main{padding:30px 22px 80px}
+    h1{font-size:31px}
+  }
+
+  /* ---------- Focus mode / sidebar toggle ---------- */
+  .side-toggle{display:flex; align-items:center; gap:8px; width:100%; margin:14px 0 6px; padding:7px 9px;
+    cursor:pointer; color:var(--muted); background:none; border:1px solid var(--line); border-radius:8px;
+    font-family:-apple-system,BlinkMacSystemFont,sans-serif; font-size:12px; text-transform:uppercase; letter-spacing:.07em;}
+  .side-toggle:hover{background:#f1ead9; color:var(--accent2);}
+  body.focus nav.toc{display:none;}
+  #showSidebar{position:fixed; top:14px; left:14px; z-index:60; display:none; width:36px; height:36px;
+    border-radius:9px; border:1px solid var(--line); background:var(--paper); color:var(--accent2);
+    font-size:18px; line-height:1; cursor:pointer; box-shadow:0 3px 10px rgba(0,0,0,.10);}
+  body.focus #showSidebar{display:block;}
+  #showSidebar:hover{background:#f1ead9;}
+
+  /* ---------- Notes section in sidebar ---------- */
+  .notes-head{display:flex; align-items:center; justify-content:space-between; margin:18px 0 8px;}
+  .notes-head h2{margin:0;}
+  .note-add{width:24px; height:24px; border-radius:7px; border:1px solid var(--line); background:var(--paper);
+    color:var(--accent2); font-size:17px; line-height:1; cursor:pointer;}
+  .note-add:hover{background:#f1ead9;}
+  #noteList{display:flex; flex-direction:column; gap:1px;}
+  .note-item{display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:6px; cursor:pointer;
+    font-family:-apple-system,BlinkMacSystemFont,sans-serif; font-size:13.5px; color:var(--ink);}
+  .note-item:hover{background:#f1ead9;}
+  .note-item.active{background:#efe2bf;}
+  .note-item .t{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;}
+  .note-item .del{opacity:0; color:var(--muted); border:none; background:none; cursor:pointer; font-size:13px; padding:0 2px;}
+  .note-item:hover .del{opacity:.7;}
+  .note-item .del:hover{opacity:1; color:#b14a36;}
+  .note-empty{font-family:-apple-system,sans-serif; font-size:12px; color:var(--muted); padding:4px 8px; line-height:1.4;}
+
+  /* ---------- Floating notes window (Raycast-style) ---------- */
+  #noteWin{position:fixed; top:120px; right:56px; width:440px; height:470px; min-width:280px; min-height:150px;
+    background:#fff; border:1px solid #e3ddd0; border-radius:14px; box-shadow:0 20px 55px rgba(0,0,0,.24);
+    display:none; flex-direction:column; overflow:hidden; resize:both; z-index:100;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;}
+  #noteWin.open{display:flex;}
+  .nw-bar{display:flex; align-items:center; gap:8px; padding:11px 14px; cursor:move; user-select:none;
+    border-bottom:1px solid #efe9dd; background:#fbf9f4;}
+  .nw-lights{display:flex; gap:8px;}
+  .nw-light{width:12px; height:12px; border-radius:50%; border:none; cursor:pointer; padding:0;}
+  .nw-close{background:#ff5f57;} .nw-min{background:#febc2e;} .nw-zoom{background:#28c840;}
+  .nw-light:hover{filter:brightness(.9);}
+  .nw-title{flex:1; text-align:center; font-size:13px; color:#4a453c; font-weight:500;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 6px;}
+  .nw-title[contenteditable="true"]{cursor:text; outline:1.5px solid #c9a35b; border-radius:5px;
+    background:#fff; overflow:visible; text-overflow:clip;}
+  .nw-actions{display:flex; gap:4px;}
+  .nw-actions button{border:none; background:none; cursor:pointer; color:#8a8478; font-size:17px; line-height:1;
+    width:26px; height:24px; border-radius:6px;}
+  .nw-actions button:hover{background:#efe9dd; color:#4a453c;}
+  .nw-body{flex:1; overflow-y:auto; padding:16px 20px; font-size:15px; line-height:1.62; color:#23201b; outline:none;}
+  .nw-body[data-empty="true"]::before{content:attr(data-ph); color:#b3ab9c; pointer-events:none;}
+  .nw-body h1,.nw-body h2,.nw-body h3{font-size:1.18em; font-weight:600; margin:.5em 0 .3em; border:none;
+    padding:0; color:inherit; font-family:inherit; letter-spacing:0;}
+  .nw-body pre{background:#f3f0e8; color:#23201b; padding:9px 11px; border-radius:7px; font-size:13px; overflow-x:auto;}
+  .nw-body code{background:#f3f0e8; color:#23201b;}
+  .nw-body a{color:var(--accent2);}
+  .nw-body ul,.nw-body ol{padding-left:22px; margin:.4em 0;}
+  .nw-toolbar{display:flex; align-items:center; gap:1px; padding:7px 11px; border-top:1px solid #efe9dd; background:#fbf9f4; flex-wrap:wrap;}
+  .nw-toolbar button{border:none; background:none; cursor:pointer; color:#6b655b; min-width:30px; height:28px;
+    border-radius:6px; font-size:14px;}
+  .nw-toolbar button:hover{background:#efe9dd; color:#23201b;}
+  #noteWin.min{height:auto !important; resize:none;}
+  #noteWin.min .nw-body, #noteWin.min .nw-toolbar{display:none;}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc">
+  <div class="brand">Understanding Hermes ☤<small>A field guide to agent harnesses</small></div>
+  <button class="side-toggle" id="focusToggle" title="Hide the sidebar for distraction-free reading">⤢&nbsp;&nbsp;Focus mode</button>
+  <h2>Front</h2>
+  <a href="#intro">Preface · How to read this</a>
+  <a href="#what-is-hermes">What Hermes is</a>
+  <a href="#axioms">The two axioms</a>
+  <h2>Modules</h2>
+  <a href="#m0">0 · Fundamentals</a>
+  <a class="sub" href="#m0-harness">What a harness is</a>
+  <a class="sub" href="#m0-loop">The agent loop</a>
+  <a class="sub" href="#m0-messages">Messages &amp; roles</a>
+  <a class="sub" href="#m0-tools">Tools / function calling</a>
+  <a class="sub" href="#m0-tokens">Tokens &amp; context window</a>
+  <a class="sub" href="#m0-cache">Prompt caching (deep)</a>
+  <a href="#m1">1 · Loop &amp; tools in Hermes</a>
+  <a href="#m2">2 · Context management</a>
+  <a href="#m3">3 · Memory (&amp; dialectic)</a>
+  <a href="#m4">4 · Sessions &amp; persistence</a>
+  <a href="#m5">5 · Subagents &amp; delegation</a>
+  <a href="#m6">6 · Skills</a>
+  <a href="#m7">7 · The edges</a>
+  <a href="#m8">8 · Specialised harnesses</a>
+  <h2>Back</h2>
+  <a href="#glossary">Glossary</a>
+  <a href="#map">Code map</a>
+  <div class="notes-head"><h2>Notes</h2><button class="note-add" id="noteAddSide" title="New note">+</button></div>
+  <div id="noteList"></div>
+</nav>
+
+<main>
+<div class="wrap">
+
+<h1>Understanding Hermes</h1>
+<p class="subtitle">A field guide to how agent harnesses are built — using Nous Research's Hermes Agent as the worked example.</p>
+
+<p class="small">A study companion authored from the <a href="https://github.com/NousResearch/hermes-agent">hermes-agent</a> source. Written to be re-explainable: every piece of jargon is defined where it first appears, and each module stands on its own.</p>
+
+<!-- ============ PREFACE ============ -->
+<h2 id="intro">Preface — how to read this</h2>
+<p class="lead">This book answers one question: <em>when you strip away the magic, what is an "AI agent," and what are all the ordinary systems you have to build around a language model to make one?</em></p>
+
+<p>It uses Hermes as the specimen because Hermes is unusually complete — it has memory, subagents, scheduling, dozens of front-ends — and because its maintainers wrote down <em>why</em> they made each choice. But the goal is transferable understanding, not Hermes trivia. By the end you should be able to look at any harness (Claude Code, Cursor, your own) and recognise the same organs.</p>
+
+<p>The modules build in dependency order. Module&nbsp;0 is the bedrock — read it first even if parts feel familiar, because later modules lean on its vocabulary. After that, each system gets its own module and can be read or re-explained independently.</p>
+
+<div class="box note"><span class="label">Conventions</span>
+<p><span class="filepath">file.py</span> points at a real file in the repo. Blue boxes define jargon. Gold boxes are the one idea to remember from a section. Green boxes are practical notes; red boxes are pitfalls.</p></div>
+
+<!-- ============ WHAT HERMES IS ============ -->
+<h2 id="what-is-hermes">What Hermes is, in one paragraph</h2>
+<p>Hermes is a personal AI agent that runs <strong>one agent core</strong> behind many front-ends: an interactive CLI and TUI, an Electron desktop app, an editor integration, and a messaging gateway spanning ~20 chat platforms (Telegram, Discord, Slack, WhatsApp, Signal…). It learns across sessions (memory and self-authored skills), delegates work to subagents, runs scheduled jobs, and drives a real terminal and browser. Critically, it is designed to grow at its <strong>edges</strong> — plugins, skills, MCP servers, CLI commands — and to keep its <strong>core deliberately small</strong>. That single tension explains most of the codebase.</p>
+
+<!-- ============ AXIOMS ============ -->
+<h2 id="axioms">The two axioms (the lens for everything)</h2>
+<p>Almost every design decision in Hermes falls out of two rules its own developer guide states up front. We will keep returning to them.</p>
+
+<h3>Axiom 1 — Per-conversation prompt caching is sacred</h3>
+<p>A long conversation re-uses a cached prefix every turn. Anything that mutates past context, swaps the available tools, or rebuilds the system prompt mid-conversation throws that cache away and multiplies the user's cost. The <em>only</em> sanctioned exception is context compression. Module&nbsp;0 explains the mechanism in full; for now: <strong>don't disturb the front of the conversation.</strong></p>
+
+<h3>Axiom 2 — The core is a narrow waist; capability lives at the edges</h3>
+<p>Every tool the agent has is described to the model on <em>every</em> API call, so adding a "core" tool has a permanent, per-call cost. New capability is therefore expected to arrive via the cheapest viable mechanism (extend existing code → CLI command + skill → conditionally-loaded tool → plugin → MCP server → new core tool, only as a last resort). The product is allowed to sprawl; the core is not.</p>
+
+<h4>What "narrow waist" means (the hourglass model)</h4>
+<p>"Narrow waist" is borrowed from systems design — the <strong>hourglass model</strong>, made famous by the internet. Picture an hourglass: huge variety at the top, huge variety at the bottom, and <strong>one small, stable interface in the middle</strong> that everything must pass through. The internet's waist is the Internet Protocol (IP):</p>
+<pre><code>   many things on top
+   \  email   web   video   games  /     ← lots of variety
+    \    apps that USE the net    /
+     \                          /
+      \=========  IP  =========/          ← the "narrow waist": ONE thin, stable layer
+      /                          \
+     /                            \
+    /  wifi  fiber  5G  ethernet   \      ← lots of variety
+   /   the physical ways to move bits\
+   many things on the bottom</code></pre>
+<p>The waist is kept tiny and unchanging <em>on purpose</em>: because everything routes through it, anyone can add a new app on top or a new network technology on the bottom without coordinating with anyone else. The thinness of the middle is exactly what lets the top and bottom explode in variety. Hermes applies the same shape:</p>
+<pre><code>   many FRONT-ENDS on top
+   CLI · TUI · desktop app · Telegram · Discord · Slack · ...
+                 \                            /
+                  \====  THE AGENT CORE  ====/    ← the narrow waist
+                 /                            \
+   many MODELS / TOOLS / PLATFORMS on the bottom
+   OpenAI · Anthropic · OpenRouter · terminal · browser · skills · MCP · ...</code></pre>
+<p>The waist is guarded for two reasons specific to a harness: (1) <strong>everything depends on it</strong> — change the core and you risk breaking every front-end and tool at once, so small + stable = safe; and (2) <strong>it's paid for on every call</strong> — weight in the waist is a permanent per-call tax, while weight at the top or bottom is not. The Footprint Ladder (Module&nbsp;1) is simply the rule for deciding "does this belong in the waist, or at an edge?"</p>
+
+<div class="box jargon"><span class="label">…and what is "the agent core"?</span><p>The agent core is the code that <em>is</em> the waist — the one shared engine every front-end calls into: the agent loop, the model call, tool dispatch, context/caching management, and session handling (essentially <code>AIAgent</code> in <span class="filepath">run_agent.py</span> plus its immediate machinery). "<strong>One agent core</strong>" means the CLI, gateway, TUI, and desktop app are thin shells that all hand a message to the <em>same</em> engine, instead of each reimplementing the loop. One place to fix a bug; identical behaviour everywhere. So "one agent core" + "narrow waist" together say: <em>there is exactly one small, stable engine in the middle, shared by everything above and below — and we guard it against growing.</em></p></div>
+
+<div class="box key"><span class="label">Remember</span><p>The brain (the model) is fixed and expensive-per-token. So the harness's whole job is <em>economy of the context window</em>: keep the front stable (Axiom 1), and keep the always-present surface small (Axiom 2). Hold these two and the rest of Hermes reads like consequences.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 0 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 0</div>
+<h2 id="m0">The Fundamentals</h2>
+<p class="lead">What an agent harness actually is, and the five concepts everything else depends on.</p>
+
+<h3 id="m0-harness">What is a "harness"?</h3>
+<p>A language model, by itself, is a <strong>text-in, text-out function</strong>. You hand it a string; it returns a string. That is all it does. It has no memory of previous calls, can't run code, can't read a file, can't send a message — it only predicts the next chunk of text.</p>
+<p>A <strong>harness</strong> (also "agent framework" or "scaffolding") is all the ordinary software wrapped around that function to turn it into something that behaves like an agent. The harness keeps the conversation history, decides what to send the model each call, gives the model a way to <em>act</em> (tools), executes those actions and feeds results back, persists things across time (memory, sessions), and connects all of it to a user interface.</p>
+<div class="box jargon"><span class="label">Mental model</span><p>The model is a brain in a jar — no hands, no eyes, no long-term memory. The harness is the body, the senses, the notebook, and the nervous system. Hermes is a harness; so is Claude Code; so is Cursor. They wrap the same kind of model differently.</p></div>
+
+<h3 id="m0-loop">The agent loop (the single most important concept)</h3>
+<p>If the model can only emit text, how does it <em>do</em> anything? Through a loop. This is the beating heart of every agent harness:</p>
+<pre><code>1. Send the conversation so far to the model.
+2. The model replies with one of two things:
+     (a) a final answer for the user  → done, show it.
+     (b) a request to use a tool       → go to step 3.
+3. The harness runs the requested tool and gets a result.
+4. Append that result to the conversation.
+5. Go back to step 1.</code></pre>
+<p>That is the entire essence: <strong>an agent is a loop around a model in which the model can ask the harness to do things.</strong> All the "agentic" behaviour — researching, editing files, calling APIs across many steps — is just this loop running many times before it produces a final answer.</p>
+<ul>
+<li><strong>Turn</strong> — one user message plus everything the agent does in response (possibly many loop iterations) until a final answer.</li>
+<li><strong>Iteration / step</strong> — one trip around the loop = one call to the model. Hermes caps this (<code>max_iterations</code>, default 90) so a confused agent can't loop forever.</li>
+</ul>
+<p>Hermes's real loop, in <span class="filepath">run_agent.py</span>, is plain synchronous Python:</p>
+<pre><code>while api_call_count &lt; self.max_iterations and self.iteration_budget.remaining &gt; 0:
+    if self._interrupt_requested: break          # user hit Ctrl+C / sent /stop
+    response = client.chat.completions.create(   # step 1: call the model
+        model=model, messages=messages, tools=tool_schemas)
+    if response.tool_calls:                       # step 2(b): wants a tool
+        for tool_call in response.tool_calls:
+            result = handle_function_call(...)    # step 3: run it
+            messages.append(tool_result_message(result))  # step 4: feed back
+        api_call_count += 1
+    else:                                          # step 2(a): plain answer
+        return response.content                    # done</code></pre>
+<div class="box key"><span class="label">Remember</span><p>There is no magic. An agent is a <code>while</code> loop that calls a model and runs whatever functions the model asks for. Internalising "it's just a loop" is the biggest unlock in understanding any harness.</p></div>
+
+<h3 id="m0-messages">Messages and roles</h3>
+<p>The "conversation so far" isn't one blob — it's a <strong>list of messages</strong>, each tagged with a <strong>role</strong>. Four roles (a near-universal format, originally OpenAI's):</p>
+<table>
+<tr><th>Role</th><th>From</th><th>Example</th></tr>
+<tr><td><code>system</code></td><td>the harness, setting things up</td><td>"You are Hermes. You have these tools. Today is…"</td></tr>
+<tr><td><code>user</code></td><td>the human</td><td>"Summarise my unread emails."</td></tr>
+<tr><td><code>assistant</code></td><td>the model</td><td>"I'll check your inbox." + a tool call</td></tr>
+<tr><td><code>tool</code></td><td>the harness, returning output</td><td><code>{"emails":[…]}</code></td></tr>
+</table>
+<p>Every iteration, the harness sends the <strong>entire growing list</strong> back. The model is stateless — it "remembers" the conversation only because the harness re-sends the whole transcript each time. That re-sending is the crux of the next two concepts.</p>
+<div class="box warn"><span class="label">The alternation rule</span><p>The sequence must stay well-formed: roughly user → assistant → tool → assistant…, never two <code>user</code> messages in a row, never a fake <code>user</code> message spliced into the middle of a tool exchange. Many of Hermes's odd-looking choices exist purely to keep this legal. It pays off in Module&nbsp;5.</p></div>
+
+<h3 id="m0-tools">Tools (a.k.a. function calling)</h3>
+<p>How does the model "request a tool"? On every call the harness includes a list of <strong>tool schemas</strong> — JSON descriptions of the functions the model may call, with names and parameter shapes. The model can then emit a structured "call <code>read_inbox</code> with these arguments" instead of plain prose. The harness sees that, runs the <em>real</em> function, and returns the output as a <code>tool</code> message.</p>
+<p>The model never runs anything itself — it only <em>names</em> a tool and arguments; the harness does the running. "Function calling" and "tool use" are the same thing.</p>
+<div class="box key"><span class="label">Why this matters for cost</span><p>Every tool's schema rides along in the context on <em>every single call</em>. 40 tools = 40 schemas in the window each iteration. This is exactly why Axiom 2 (narrow core) exists — and why it's measured in "model-tool footprint."</p></div>
+
+<h3 id="m0-tokens">Tokens and the context window</h3>
+<p>Models don't read characters or words — they read <strong>tokens</strong>, chunks of text roughly ¾ of a word each. Two consequences:</p>
+<ol>
+<li><strong>You pay per token</strong>, on both input (what you send) and output (what you get). Re-sending a 50-message transcript every iteration means re-paying for the whole history each step.</li>
+<li><strong>The context window is finite</strong> — a model can only "see" so many tokens at once (e.g. 200k). System prompt + all tool schemas + the entire transcript + the reply must all fit. As a long conversation nears the limit, the harness must act (→ compression, Module&nbsp;2).</li>
+</ol>
+<p>So the harness is forever managing a budget: <em>what goes into this finite, per-token-billed window, in what order?</em> That tension leads to the idea that shapes Hermes more than any other.</p>
+
+<h3 id="m0-cache">Prompt caching — the mechanism behind Axiom 1</h3>
+<p>Re-sending the whole transcript every iteration sounds ruinously wasteful — and it would be, except for <strong>prompt caching</strong>. This is worth understanding at the mechanical level, because it justifies dozens of decisions later.</p>
+
+<h4>What "processing a prompt" means</h4>
+<p>Before a model generates a single output token, it has to <em>read</em> everything you sent. That reading is the <strong>prefill</strong> phase. Each input token becomes a vector (an <em>embedding</em>) and passes through the model's stack of layers (say 80). At <em>every</em> layer, for <em>every</em> token, the model computes three vectors:</p>
+<ul>
+<li><strong>Q (Query)</strong> — "what am I looking for?"</li>
+<li><strong>K (Key)</strong> — "what do I offer to others?"</li>
+<li><strong>V (Value)</strong> — "what's my actual content?"</li>
+</ul>
+<p><strong>Attention</strong> is then: each token's Q is compared (dot product) against every earlier token's K to decide how much to attend to each, and the output is a weighted sum of those tokens' V vectors. Computing all these Q/K/V vectors over a long prompt is the expensive, FLOP-heavy part of a call.</p>
+
+<h4>What gets cached: the KV cache</h4>
+<div class="box jargon"><span class="label">KV cache</span><p>The collection of <strong>K and V vectors for every token, at every layer and head</strong>, produced while reading the prompt. This — the model's internal state from having read the prefix — is "the processed form." Not the raw text (trivial), not the final output (generated fresh).</p></div>
+
+<h4>Why it's reusable: the causal property</h4>
+<p>These models are <strong>causal</strong>: a token can only attend to tokens <em>before</em> it, never after. So the K and V vectors for token #50 depend only on tokens #1–50, and are completely unaffected by anything that comes after. If tokens #1–50 are byte-identical between two requests, their K/V vectors are <em>provably identical</em>. So the provider stores them and, on a matching prefix, <strong>loads them instead of recomputing the forward pass</strong>.</p>
+
+<h4>What "reuse" concretely buys</h4>
+<p>Processing a 10,000-token prompt normally means a full forward pass over all 10,000 tokens before anything is generated. With a cache hit on the first 9,800:</p>
+<ul>
+<li>the model <strong>skips the prefill for those 9,800 tokens</strong> and just loads their K/V tensors;</li>
+<li>it runs the expensive pass only on the ~200 new tokens at the end;</li>
+<li>then generates, attending over loaded-from-cache K/V plus the new tokens.</li>
+</ul>
+<p>~98% of prefill compute saved — which is why providers bill cached tokens at a fraction (often ~10%). It isn't free because storing and shipping those tensors still costs something.</p>
+
+<h4>Why it must be byte-for-byte and a prefix</h4>
+<ul>
+<li><strong>A prefix, not the middle:</strong> because layers stack, a token's <em>deep</em> K/V (layer 2+) is built from earlier layers' attention-mixed output, which already folded in all preceding tokens. So changing token #50 alters the K/V of #50 <em>and everything after it</em> — but nothing before. The cache is valid only up to the <strong>first point of divergence</strong> (the longest matching prefix). Edit one early message and you invalidate the entire cache from there to the end.</li>
+<li><strong>Byte-for-byte:</strong> tokenization is deterministic, but one changed character can re-split tokens, and inserting a token shifts every later position. So providers key the cache on an exact token-sequence match — no fuzzy matching.</li>
+</ul>
+
+<div class="box key"><span class="label">The line to re-explain</span><p>Reading a prompt produces a Key/Value vector for every token at every layer (the "KV cache") — that's the expensive part. Because each token only looks backwards, those vectors are fixed by the tokens <em>before</em> them, so an identical prefix yields identical vectors. Caching reuses the stored vectors instead of recomputing them — which is why it's cheap, and why changing anything near the start throws away everything after it. Hence: <strong>never disturb the front of the conversation.</strong></p></div>
+<p class="small">Historical note: the within-one-generation KV cache has always existed (it's how models generate efficiently). What providers added recently is <em>persisting it across separate API requests</em> — that's "prompt caching," and it's what makes a multi-turn agent loop economically viable.</p>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 1 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 1</div>
+<h2 id="m1">The Conversation Loop &amp; Tools, as Hermes Builds Them</h2>
+<p class="lead">Module 0 gave you the abstract loop. Now: how Hermes turns that into a real, robust agent — the <code>AIAgent</code> object, the tool registry, toolsets, and the "footprint ladder" that governs what's allowed to become a tool.</p>
+
+<h3>The AIAgent object</h3>
+<p>The whole loop lives in one class, <code>AIAgent</code>, in <span class="filepath">run_agent.py</span> (~12k lines). Its constructor takes ~60 parameters — credentials, model routing, callbacks, session context, budgets, a credential pool, and so on. That parameter count is itself a lesson: a production harness has to thread a <em>lot</em> of context through one object — which model, which provider, which session, which platform it's speaking on, how many iterations it may run, what to do when interrupted.</p>
+<p>Two entry points matter:</p>
+<ul>
+<li><code>chat(message) → str</code> — the simple interface; returns the final answer string.</li>
+<li><code>run_conversation(user_message, …) → dict</code> — the full interface; returns the final response <em>and</em> the message list. This is the method that holds the loop from Module&nbsp;0.</li>
+</ul>
+
+<h3>What the loop adds beyond the toy version</h3>
+<p>The real loop wraps the basic cycle with the things production demands:</p>
+<table>
+<tr><th>Concern</th><th>Mechanism</th><th>Why</th></tr>
+<tr><td>Runaway loops</td><td><code>max_iterations</code> (90) + <code>iteration_budget</code></td><td>A stuck agent must terminate.</td></tr>
+<tr><td>User interruption</td><td><code>_interrupt_requested</code> checked each step</td><td>Ctrl+C / <code>/stop</code> / a new message must cut in cleanly between steps, not mid-call.</td></tr>
+<tr><td>"One more try"</td><td><code>_budget_grace_call</code></td><td>Let the model wrap up with a final message when it just ran out of budget, instead of dying mid-thought.</td></tr>
+<tr><td>Reasoning content</td><td>stored in <code>assistant_msg["reasoning"]</code></td><td>Reasoning models emit a separate "thinking" stream that must be preserved in the transcript.</td></tr>
+</table>
+
+<h3>How tools are defined and found: the registry</h3>
+<p>Hermes uses a <strong>registry</strong> pattern (<span class="filepath">tools/registry.py</span>). Every tool file calls <code>registry.register(...)</code> at import time, declaring: its name, which <em>toolset</em> it belongs to, its JSON schema, a handler function, and an optional <code>check_fn</code> that decides whether the tool is even available right now.</p>
+<pre><code>registry.register(
+    name="example_tool",
+    toolset="example",
+    schema={"name": "example_tool", "description": "...", "parameters": {...}},
+    handler=lambda args, **kw: example_tool(...),
+    check_fn=check_requirements,        # e.g. only if an API key is set
+    requires_env=["EXAMPLE_API_KEY"],
+)</code></pre>
+<div class="box jargon"><span class="label">Auto-discovery</span><p>Any file under <span class="filepath">tools/</span> with a top-level <code>register()</code> call is imported automatically — no master import list to maintain. The registry then handles schema collection, dispatch, availability checks, and error wrapping. <strong>All handlers must return a JSON string.</strong></p></div>
+
+<h3>Registered ≠ exposed: toolsets</h3>
+<p>Crucial subtlety: registering a tool does <em>not</em> make the model able to use it. A tool is only exposed to a given agent if its name appears in a <strong>toolset</strong> that the agent has enabled. Toolsets are named bundles defined in <span class="filepath">toolsets.py</span> (the <code>TOOLSETS</code> dict). Examples of toolset keys: <code>file</code>, <code>terminal</code>, <code>web</code>, <code>search</code>, <code>browser</code>, <code>memory</code>, <code>delegation</code>, <code>messaging</code>, <code>vision</code>, <code>tts</code>, <code>kanban</code>…</p>
+<p>Each front-end picks a base toolset (Telegram uses <code>messaging</code>, say), and <code>_HERMES_CORE_TOOLS</code> is the default bundle most platforms inherit. Users tune which tools are on per-platform via <code>hermes tools</code> or the <code>tools.&lt;platform&gt;</code> lists in config.</p>
+<div class="box key"><span class="label">Why two layers (registry + toolset)?</span><p>It separates "this tool exists in the codebase" from "this tool is in the model's face right now." Because of Axiom 2, what's <em>exposed</em> is the thing that costs money on every call — so exposure is a deliberate, curated decision, while registration is automatic. This split is also what makes per-team specialisation possible (Module 8): a marketer's profile simply enables a different set of toolsets.</p></div>
+
+<h3>Dispatch: handle_function_call</h3>
+<p>When the model asks for a tool, <code>handle_function_call(name, args, task_id)</code> in <span class="filepath">model_tools.py</span> looks the name up in the registry and runs its handler. A few wrinkles worth knowing:</p>
+<ul>
+<li><strong>Agent-level tools are intercepted earlier.</strong> A handful of tools (<code>todo</code>, <code>memory</code>) are handled inside <code>run_agent.py</code> <em>before</em> reaching <code>handle_function_call</code>, because they touch the agent's own state, not the outside world. (<span class="filepath">tools/todo_tool.py</span> is the reference pattern.)</li>
+<li><strong>Schemas can be post-processed dynamically.</strong> <code>get_tool_definitions()</code> can tweak a schema at assembly time (e.g. add a cross-reference between two tools) — but only when both tools are actually present, to avoid telling the model about tools it doesn't have.</li>
+</ul>
+<div class="box warn"><span class="label">Pitfall the maintainers call out</span><p>A tool's schema description must <em>not</em> hardcode the names of tools from other toolsets ("prefer <code>web_search</code>…"). If that other tool is disabled, the model will hallucinate calls to something that isn't there. Cross-references are added dynamically only when both ends exist.</p></div>
+
+<h3>The Footprint Ladder (Axiom 2 made operational)</h3>
+<p>When someone wants to add a capability, Hermes forces the question "what is the <em>cheapest</em> rung that solves this?" — because the bottom rung (a new core tool) is paid for on every call forever. From cheapest to most expensive:</p>
+<ol>
+<li><strong>Extend existing code</strong> — the capability is a variation of something that exists. Zero new surface.</li>
+<li><strong>CLI command + skill</strong> — the agent runs <code>hermes &lt;subcommand&gt;</code> guided by a skill. Zero model-tool footprint. Default for config/infra/scheduling.</li>
+<li><strong>Service-gated tool (<code>check_fn</code>)</strong> — a real tool, but it only appears when a prerequisite is configured (an API key, a token). Zero footprint otherwise.</li>
+<li><strong>Plugin</strong> — third-party/niche capability that loads at runtime from <span class="filepath">~/.hermes/plugins/</span>.</li>
+<li><strong>MCP server</strong> — if it genuinely must be a tool but isn't core-fundamental, build it as an external MCP server the agent connects to (Module&nbsp;7).</li>
+<li><strong>New core tool</strong> — only when the capability is fundamental, near-universal, and unreachable any other way. The bar is examples like <code>terminal</code>, <code>read_file</code>, <code>web_search</code>.</li>
+</ol>
+<div class="box key"><span class="label">Remember</span><p>The registry/toolset split + the footprint ladder are how Hermes keeps the "narrow waist" narrow while still shipping enormous breadth. The breadth lives in skills, plugins, CLI commands, and MCP servers — none of which add permanent weight to every model call.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 2 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 2</div>
+<h2 id="m2">Context Management</h2>
+<p class="lead">Given a finite, per-token-billed, cache-sensitive window, what does Hermes actually put in it each call — and what happens when it fills up? This is where the two axioms stop being slogans and become plumbing.</p>
+
+<h3>Two words that sound alike but aren't: "window" vs "cache"</h3>
+<p>Before anything else, separate two ideas people constantly merge:</p>
+<div class="box jargon"><span class="label">Window ≠ cache</span>
+<p><strong>Context window</strong> = how much the model can <em>see</em> on one call. A <em>capacity</em> limit, measured in tokens (e.g. 200k). "Does it fit?"</p>
+<p><strong>Prompt cache</strong> = the provider-side stored KV vectors for a prefix you've sent before (Module&nbsp;0). A <em>cost/speed</em> mechanism. "How much of what fits is cheap?"</p>
+<p>They interact but are orthogonal. A turn can sit <em>within</em> the window yet be <em>fully uncached</em> (everything's new), or be <em>near the window limit</em> yet <em>mostly cached</em> (long but stable). Module 2 is the art of managing both at once.</p></div>
+
+<h3>Anatomy of one call</h3>
+<p>On every iteration, the context the model receives looks like this — note where the cache boundary falls:</p>
+<pre><code>┌─ cached prefix — cheap, reused every turn ───────────────┐
+│ [ SYSTEM PROMPT ]   who the agent is, rules, date, env    │
+│ [ TOOL SCHEMAS  ]   every EXPOSED tool's JSON schema      │
+│ [ OLDER MESSAGES ]  the conversation so far               │
+└───────────────────────────────────────────────────────────┘
+  [ LATEST MESSAGES ]  newest turn (+ any injected context)    ← always fresh, never cached</code></pre>
+<p>The dividing line is a <strong>cache breakpoint</strong>. Everything above it is byte-identical to last turn, so the provider reuses its stored KV vectors. The newest turn is new by definition, so it's full price no matter what.</p>
+<div class="box key"><span class="label">The golden rule (and its mechanical reason)</span><p><strong>Stable at the front, fresh at the back.</strong> Why? Because the cache is a <em>prefix</em> cache (Module 0): the instant something changes, everything <em>after</em> it must be recomputed. So you put unchanging things first and changing things last, to keep the cheap prefix as long as possible.</p></div>
+
+<div class="box qa"><span class="label">Wait — if the latest message is uncached anyway, how does "inject memory there to preserve the cache" make sense?</span>
+<p>Sharp objection, and you're right that the tail is uncached regardless. The injection rule is <strong>not</strong> about getting the injected text cached. It's about <strong>not poisoning the cached prefix.</strong> Per-turn-changing content (recalled memory, a loaded skill) has to go <em>somewhere</em>. Two choices:</p>
+<p>• <strong>Into the system prompt (the front):</strong> it now differs every turn → the prefix differs every turn → the <em>entire</em> cache is invalidated → you re-pay full price for the whole history, on every turn. Catastrophic.</p>
+<p>• <strong>Into the latest user message (the back):</strong> that message was going to be uncached and full-price <em>anyway</em>, so the injected content costs only its own new tokens — and the giant prefix above stays untouched and cheap.</p>
+<p>So "inject at the back to preserve the cache" means "inject where it does no damage," not "inject where it gets cached." This is the exact reasoning behind Honcho's <code>&lt;memory-context&gt;</code> placement (Module 3) and skill injection (Module 6). There's a subtler payoff too — the injection lands in a <em>throwaway copy</em> of the message, so persisted history stays clean — but that only pays off because of how breakpoints are placed. We'll close that loop at the end of this module, once you've met the breakpoint machinery.</p></div>
+
+<h3>The system prompt</h3>
+<p>Assembled by <span class="filepath">agent/system_prompt.py</span> and <span class="filepath">agent/prompt_builder.py</span> at the <em>start</em> of a conversation, then held <strong>byte-stable for that conversation's life.</strong> It carries the agent's identity, behavioural rules, the environment description, the current date, available capabilities, and (for memory providers) a small <em>static</em> "mode header" — but never the actual recalled memories, which change and would poison the prefix.</p>
+
+<div class="box qa"><span class="label">But it contains today's date — doesn't that break the cache every day?</span>
+<p>No, because a cache is <strong>per-conversation</strong>, and the prompt is frozen <strong>per-conversation</strong>, not regenerated each turn. A chat you started today carries today's date in its frozen prompt for its <em>whole life</em>; the string never changes <em>within</em> that conversation, so the prefix stays stable and the cache holds. Tomorrow you start a <em>new</em> conversation — it gets a fresh prompt with tomorrow's date and a <em>fresh</em> cache. (Provider caches also expire on their own after minutes-to-an-hour anyway.) The rule is "byte-stable for the life of <em>one</em> conversation," not "identical across all time." Different conversations are allowed to differ; they never shared a cache to begin with.</p></div>
+
+<h3>Tool schemas live in the prefix too</h3>
+<p>Because every <em>exposed</em> tool's schema sits in that cached prefix, <strong>changing which tools are available mid-conversation rewrites the prefix and breaks the cache.</strong> This is the deeper reason for a pattern you've already met: toolset changes, skill installs, and connecting an MCP server (Modules 1, 6, 7) default to <em>deferred</em> invalidation — "takes effect next session" — with an opt-in <code>--now</code> to force an immediate, cache-breaking reload. It's not bureaucracy; it's protecting the prefix.</p>
+<div class="box jargon"><span class="label">Cache-control markers</span><p><span class="filepath">agent/prompt_caching.py</span> is where Hermes tells the provider <em>which</em> boundary is the cacheable prefix. Providers expose this as explicit "cache breakpoints"; placing them well is what turns a "stable prefix" into actual money saved. The rest of this module is about what a breakpoint really is and how Hermes places them — because the mechanics are subtler than "mark the front and go."</p></div>
+
+<h3 id="m2-breakpoint">What a cache "breakpoint" actually is</h3>
+<p>So far "cache breakpoint" has been a hand-wave. Here's the precise thing. A breakpoint is a <strong>marker attached to a specific message</strong> that says: "store the KV vectors (Module 0) for the prefix <em>ending here</em>, so a later request can reuse them." In <span class="filepath">agent/prompt_caching.py</span> that marker is literally the dict <code>{"type": "ephemeral"}</code>, built by <code>_build_marker</code> (<span class="filepath">agent/prompt_caching.py:41</span>). "Ephemeral" because the stored KV isn't kept forever — it lives for a TTL, defaulting to <code>"5m"</code> with a <code>"1h"</code> option (<span class="filepath">agent/prompt_caching.py:44</span>), then evicts.</p>
+<p>The reason this confuses people is that <em>three different operations</em> hide behind the word "cache." Pull them apart and everything downstream gets clear:</p>
+<div class="box jargon"><span class="label">Compute vs. Write vs. Read</span>
+<p><strong>COMPUTE (prefill)</strong> — run tokens through the model's forward pass to produce their KV vectors. This is the expensive, FLOP-heavy work from Module 0. You pay for it on every token that isn't a cache hit.</p>
+<p><strong>WRITE (store at a breakpoint)</strong> — take KV you <em>just computed anyway</em> and stash it at the breakpoint for later reuse. This is <em>not</em> extra compute — the vectors already exist in memory from the prefill; writing is nearly free (a small storage surcharge, nothing more).</p>
+<p><strong>READ / HIT (reuse stored KV)</strong> — on a later request, load the stored KV for a matching prefix instead of recomputing it. This is the win: you skip the forward pass for those tokens entirely.</p>
+</div>
+<p>With those separated, the lifecycle of a fresh conversation stops being mysterious:</p>
+<ul>
+<li><strong>Turn 1</strong> — there is nothing stored yet, so <em>everything</em> is COMPUTE, breakpoint or not. The breakpoints on this turn only cause WRITEs (store the KV as you go). Turn 1 is never cheaper for having breakpoints; it's setting up turn 2.</li>
+<li><strong>Turn 2 and beyond</strong> — now there's something to READ. The stable prefix hits the stored KV and is skipped; only the genuinely-new tail is COMPUTE-and-WRITE.</li>
+</ul>
+<div class="box key"><span class="label">The one correction to internalise</span><p>A breakpoint does not "cache the message." It marks a <em>boundary</em> and triggers a WRITE of the prefix up to that point. Writing is cheap because the KV already exists; the <em>reading</em> on later turns is where money is saved. So placing breakpoints costs almost nothing on the turn you place them — the payoff is entirely on future turns.</p></div>
+
+<h3 id="m2-read">How the provider reads the cache</h3>
+<p>Here's a natural intuition, and it's <em>almost</em> right: "the provider checks my prompt until it hits the first difference, then recomputes the rest." Correct in spirit — two refinements make it exact.</p>
+<p><strong>Refinement 1: it matches top-down, from token 1 — not bottom-up from the newest message.</strong> The provider looks for the <em>longest previously-stored prefix that byte-matches from the very start</em>. It does not start at your latest message and walk backwards. Everything from token 1 up to the first differing byte is a READ (hit); everything from that byte onward is COMPUTE + WRITE. This is why Module 0 insisted the cache is a <em>prefix</em> cache and why "stable front" matters so much: a change at token 50 forfeits the hit on tokens 50-onward no matter how stable the rest was going to be.</p>
+<p><strong>Refinement 2: matching is cheap, and the miss boundary snaps to a breakpoint.</strong> Finding the match is a hash comparison, not a forward pass — the provider isn't "reading" in the model sense, just comparing token hashes, so the lookup itself is negligible. And a stored KV entry only exists <em>at the breakpoints you placed</em>. So when your prefix diverges at, say, token 4,137, the provider can't resume from exactly 4,136; it falls back to the nearest breakpoint <em>at or before</em> the divergence and recomputes from there. Breakpoints are therefore the <em>granularity</em> of the fallback: the more of them you have near the volatile end, the tighter the recompute.</p>
+<div class="box note"><span class="label">So your mental model, fixed</span><p>"Check until the miss, then recompute the rest" — yes. Just: (1) the check runs <em>top-down from the start</em>, not up from the latest message, and (2) the recompute doesn't begin exactly at the first changed byte, it begins at the <em>last breakpoint before</em> it. Those two corrections are the whole game.</p></div>
+
+<h3 id="m2-where">Where Hermes puts its breakpoints: <code>system_and_3</code></h3>
+<p>Hermes uses exactly one placement strategy, named <code>system_and_3</code> in <span class="filepath">agent/prompt_caching.py</span>. Anthropic allows at most <strong>4</strong> cache breakpoints per request, and Hermes spends them like this (see <code>apply_anthropic_cache_control</code>, <span class="filepath">agent/prompt_caching.py:49</span>):</p>
+<ul>
+<li><strong>One pinned on the system prompt</strong> — a fixed anchor at the very front (<span class="filepath">agent/prompt_caching.py:70&ndash;72</span>). This never moves.</li>
+<li><strong>Up to three on the last three non-system messages</strong> — a rolling cluster that slides along the tail as the conversation grows (<span class="filepath">agent/prompt_caching.py:74&ndash;77</span>: it takes <code>non_sys[-remaining:]</code>, the final few message indices).</li>
+</ul>
+<p>Picture it as one nailed-down anchor plus three markers that walk forward with the newest messages:</p>
+<pre><code>  ANCHOR (fixed)                    ROLLING CLUSTER (slides with the tail)
+     ▼                                        ▼    ▼    ▼
+  ┌──────┬────────┬───────────────────────┬─────┬─────┬─────┐
+  │SYSTEM│ TOOLS  │  older messages ...   │ m-3 │ m-2 │ m-1 │
+  └──────┴────────┴───────────────────────┴─────┴─────┴─────┘
+     ⬑ breakpoint 1                          ⬑2    ⬑3    ⬑4
+
+  next turn, m-1 becomes m-2, a new m-1 appears — the three
+  trailing breakpoints shuffle one step right; the anchor stays put.</code></pre>
+<p>Crucially, this runs on <strong>every single API call</strong>: <code>apply_anthropic_cache_control</code> is invoked unconditionally (when caching is on) right before the request is sent — <span class="filepath">agent/conversation_loop.py:862&ndash;867</span>. The breakpoints aren't set once and forgotten; they're recomputed and re-placed on the freshly-assembled message list every time, which is exactly why the trailing cluster is always sitting on the newest three messages.</p>
+
+<h3 id="m2-why3">Why three rolling breakpoints, not one</h3>
+<p>Honest version first: in the <em>happy path</em>, a single trailing breakpoint would chain along just fine. Each turn you append messages, the previous tail is now stable and stored, the new breakpoint captures the new tail — one anchor at the front, one at the back, done. So why three?</p>
+<p>Because of <strong>graceful fallback.</strong> Remember from the read section: you can only cache-READ a prefix that ends where a breakpoint was <em>previously</em> placed. Suppose you had only two breakpoints — system + the single most-recent message. Now the most-recent message <em>changes</em> (or its stored KV evicts after the 5-minute TTL). The longest stored prefix that still matches is… the system prompt. The match collapses all the way to the front, and the <strong>entire conversation history recomputes</strong> from scratch. One volatile message just cost you the whole transcript.</p>
+<p>Three staggered anchors turn that cliff into a step. If the newest message diverges but the one before it is unchanged, the provider still hits the breakpoint one message back — so only the last message or two recompute, not 200 of them. The breakpoints are insurance placed at descending depths.</p>
+<div class="box warn"><span class="label">And the tail is the <em>most</em> volatile region</span><p>This matters because the back of the transcript is exactly where instability lives: large tool results get truncated or re-rendered between turns, and injected memory appears on one turn then vanishes the next (the <code>&lt;memory-context&gt;</code> mechanic — next section). Anchoring <em>only</em> the single most-volatile spot is therefore the riskiest possible choice. Spreading three breakpoints back from the tail hedges against precisely the region most likely to shift. It isn't free, though — Anthropic caps you at 4, and each WRITE carries that small storage surcharge, so you can't just sprinkle breakpoints everywhere. Four (1 + 3) is the deliberate budget.</p></div>
+
+<h3 id="m2-everycall">Caching happens on every API call — and a tool loop is many calls</h3>
+<p>A subtle trap: people imagine the cache is written "at the end of the turn," once. It isn't. Recall from Module 1 that a single user request can trigger a whole <em>chain</em> of API calls, because <strong>every tool call is a full round-trip</strong>: the model emits a tool call and stops, the harness runs the tool, appends the result, and then makes the <em>next</em> API call so the model can finally see that result. The model cannot see a tool's output until a fresh request carries it back. So there is no single "final message" mid-loop — there's a sequence of requests, and caching applies to each one.</p>
+<p>Concretely, take "what's on my calendar? cancel the 3pm." That's <em>three</em> API calls, not one:</p>
+<pre><code>CALL 1  send: [system][tools][ ...history... ][user: "what's on my calendar? cancel the 3pm"]
+        • turn 1 of this request computes the user msg; breakpoints WRITE the tail
+        model replies: tool_call list_events()
+        → harness runs it, appends [assistant: tool_call][tool: {events...}]
+
+CALL 2  send: [system][tools][ ...history... ][user ...][assistant: tool_call][tool: events]
+        • the prefix through the user msg is byte-identical to CALL 1 → READ (hit)
+        • only the 2 newly-appended messages are COMPUTE + WRITE
+        model replies: tool_call delete_event(3pm)
+        → harness runs it, appends [assistant: tool_call][tool: {deleted ok}]
+
+CALL 3  send: [ ...everything from CALL 2... ][assistant: tool_call][tool: deleted ok]
+        • prefix through CALL 2's tail is byte-identical → READ (hit)
+        • only the 2 new messages are COMPUTE + WRITE
+        model replies (text): "Done — your 3pm is cancelled."  ← no tool call, loop ends</code></pre>
+<p>Each call READs the previous call's tail (which the previous call's trailing breakpoints WROTE) and COMPUTEs only the handful of messages added since. That growing-by-a-couple-messages-per-call, always-hitting-the-last-breakpoint pattern <em>is</em> the whole economic case for the rolling cluster. A ten-tool-step task is eleven API calls, and every one of them rides the cache the previous one warmed.</p>
+
+<div class="box qa" id="m2-mem-crosslink"><span class="label">Closing the loop: why rolling breakpoints make clean-history memory injection cheap (→ Module 3)</span>
+<p>Earlier we said Hermes injects recalled memory into the <em>latest</em> user message, and hinted it lands in a "throwaway copy." Here's the mechanism and why the breakpoints make it affordable. In <span class="filepath">agent/conversation_loop.py:761&ndash;781</span>, the assembly loop does <code>api_msg = msg.copy()</code> and only appends the <code>&lt;memory-context&gt;</code> block when <code>idx == current_turn_user_idx</code> — i.e. onto a <em>copy</em> of the message that happens to be current on this call. The stored <code>messages</code> list is never mutated (the comment at ~765&ndash;769 is explicit: "the original message in <code>messages</code> is never mutated, so nothing leaks into session persistence").</p>
+<p>The caching consequence is a small, deliberate wrinkle. Persisted history stays <em>clean</em>, so the deep prefix is byte-stable and caches beautifully. <strong>But</strong> the immediately-previous user message differs turn-to-turn: while it was the current turn it carried a <code>&lt;memory-context&gt;</code> block, and once a newer turn arrives it gets re-rendered <em>clean</em> (no injection). That's a one-message rolling divergence, sitting right at the volatile tail — precisely the shape the three rolling breakpoints exist to absorb. The fallback breakpoint one message back still hits, so the divergence costs you a recompute of only the last ~2&ndash;3 messages, not the whole transcript. Module 2's breakpoint machinery is exactly what makes Module 3's clean-history design economical.</p></div>
+
+<h3>When the window fills: compression</h3>
+<p>A long conversation eventually can't fit in the window. You can't just keep appending. Hermes's answer is <strong>context compression.</strong></p>
+<div class="box jargon"><span class="label">Context compression</span><p>Summarising the <em>older conversation messages</em> into a compact summary, then continuing with that summary in place of the raw history. Crucially, it shrinks the <strong>message history</strong> — <em>not</em> the system prompt and <em>not</em> the tool schemas, which stay. Files: <span class="filepath">agent/context_compressor.py</span>, <span class="filepath">agent/conversation_compression.py</span>. Triggers automatically near the limit, or manually via <code>/compress</code>.</p></div>
+
+<div class="box qa"><span class="label">Hold on — caching is "sacred." Isn't this exactly the cache-break you said never to do? And is caching dead afterward?</span>
+<p>Yes, compression rewrites the front (a summary replaces the old messages), so it <strong>does</strong> invalidate the cache — <em>once</em>. It's the single sanctioned exception precisely because at the window limit there is no alternative: you literally cannot fit another turn. But it's a one-time <em>reset</em>, not permanent death:</p>
+<pre><code>BEFORE (window nearly full):
+[ system ][ tools ][ 200 old messages .................. ][ new turn ]
+                     └──── huge, but cached ────┘     one break looming
+
+AFTER /compress (one reset, then cheap again):
+[ system ][ tools ][ summary of the 200 ][ new turn ]
+                     └─ new cacheable prefix ─┘   reused from the next turn on</code></pre>
+<p>After compression, the new (much shorter) prefix — system + tools + summary — becomes the new cacheable baseline, and subsequent turns reuse <em>it</em>. The trade is: one expensive turn now, versus every future turn dragging a bloated history forever. Compression is the cheaper path, which is why it earns the exception.</p></div>
+
+<div class="box qa"><span class="label">Then why compress at all — why not just start a new conversation?</span>
+<p>You can: that's <code>/new</code> (or <code>/reset</code>) — a blank slate, brand-new cache, zero history. Cheapest possible, but the agent <em>forgets the thread</em>. Compression is the middle path: keep the thread's meaning (via the summary) while reclaiming space. Rule of thumb: <code>/new</code> when you're genuinely changing topics; let compression run when you want to keep going on the same long task.</p></div>
+
+<h3>Where the original history goes (you didn't lose it)</h3>
+<p>Compression often <strong>splits the session</strong>: the pre-compression conversation is closed and a new session begins, linked back via <code>parent_session_id</code> (Module&nbsp;4). The live window now carries only the summary, but the <strong>full original transcript is preserved on disk and stays searchable</strong> (FTS5, Module&nbsp;4). So compression is lossy for the <em>live context</em> but lossless for the <em>record</em>.</p>
+
+<h3>Trajectory compression — a different thing entirely</h3>
+<p>Filed here only so the shared word never trips you up: <span class="filepath">trajectory_compressor.py</span> at the repo root is a <em>research</em> tool. It compresses recorded agent runs ("trajectories") into <em>training data</em> for the next generation of tool-calling models. Unrelated to keeping a live chat affordable — context compression manages the window; trajectory compression manufactures datasets.</p>
+
+<div class="box key"><span class="label">Remember</span><p>Context management = "stable front, fresh back," <em>because</em> the cache is a prefix cache; inject changing content at the back not to cache it but to avoid poisoning the cached front. When the window fills, compression is the one sanctioned escape hatch — it costs a single cache reset, then resumes caching on a smaller baseline, and the full history survives on disk.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 3 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 3</div>
+<h2 id="m3">Memory — and what "dialectic user-modeling" means</h2>
+<p class="lead">The model is stateless and forgets everything between conversations. Memory is how a harness fakes continuity — and Hermes has two layers of it: a simple built-in one, and a pluggable system whose flagship is Honcho.</p>
+
+<h3>The problem, precisely</h3>
+<p>Start a brand-new conversation tomorrow and the model knows nothing about today's — no facts about you, no preferences, no history. "Memory" in a harness means: <strong>persist things outside the conversation, then re-inject the relevant bits into new conversations.</strong> Where you inject matters (Axiom 1): it must land in the latest user message, not the cached system prompt — Module 2's whole "stable front, fresh back" lesson is the substrate this module sits on.</p>
+
+<div class="box qa"><span class="label">Isn't "memory" just the saved conversations? How is it different from sessions (Module 4)?</span>
+<p>Different jobs. <strong>Sessions</strong> (Module 4) are the <em>raw transcripts</em> — the literal messages, stored verbatim so you can reopen or search them. <strong>Memory</strong> is <em>distilled, cross-conversation knowledge</em> — facts and a model of you, lifted out of those transcripts and re-injectable into <em>future, unrelated</em> conversations. A session answers "what did we literally say in chat #57?"; memory answers "what does the agent know about <em>me</em>, regardless of which chat it learned it in?" Memory is built partly <em>from</em> sessions, but it is not the same thing.</p></div>
+
+<h3>Layer 1 — built-in file memory (the default)</h3>
+<p>The simplest workable memory: plain Markdown files the agent curates itself. Hermes keeps <code>MEMORY.md</code> (facts/notes) and <code>USER.md</code> (a model of you) under <span class="filepath">~/.hermes/</span>. The agent writes to them through the <code>memory</code> tool, and the harness periodically <strong>nudges</strong> it ("you've learned something durable — consider saving it"). On a new session, relevant entries are loaded back in.</p>
+<div class="box note"><span class="label">Why this is clever in its plainness</span><p>It's just files. It's transparent (you can read/edit them), trivially portable, and needs no external service. Most of the value of "agent memory" is captured by "let the agent keep a notebook and remind it to use it." Start here before reaching for anything fancier.</p></div>
+
+<h3>Layer 2 — pluggable memory providers</h3>
+<p>For richer recall, Hermes defines a <strong>provider interface</strong> so different memory backends can be swapped in. The contract is the <code>MemoryProvider</code> abstract base class in <span class="filepath">agent/memory_provider.py</span>; the orchestrator is <span class="filepath">agent/memory_manager.py</span>.</p>
+<div class="box jargon"><span class="label">Abstract base class (ABC) + orchestrator</span><p>An <strong>ABC</strong> is a contract: "any memory backend must implement these methods." The <strong>orchestrator</strong> (the manager) is the one piece of core code that talks to <em>whatever</em> provider is active through that contract — so the core never hardcodes "Honcho" or "Mem0." This is the standard way harnesses stay open-ended without bloating the core.</p></div>
+<p>The lifecycle methods every provider implements:</p>
+<table>
+<tr><th>Method</th><th>When</th><th>Role</th></tr>
+<tr><td><code>initialize()</code></td><td>session start</td><td>connect, create resources, warm up</td></tr>
+<tr><td><code>system_prompt_block()</code></td><td>prompt assembly</td><td>STATIC text only (instructions/status) — cache-safe</td></tr>
+<tr><td><code>prefetch(query)</code></td><td>before each turn</td><td>background recall of relevant memories</td></tr>
+<tr><td><code>sync_turn(...)</code></td><td>after each turn</td><td>async write of what just happened</td></tr>
+<tr><td><code>get_tool_schemas()</code> / <code>handle_tool_call()</code></td><td>during the loop</td><td>let the model query memory directly</td></tr>
+<tr><td><code>shutdown()</code></td><td>session end</td><td>clean exit</td></tr>
+</table>
+
+<div class="box jargon"><span class="label">Two channels — and why a provider has both</span><p>Look at the table and you'll see memory reaches the model two completely different ways, matching Module 2's layout exactly:</p>
+<p><strong>① The static channel — <code>system_prompt_block()</code></strong> → goes into the <em>frozen system prompt</em> (the cached front). Used only for content that's stable for the whole conversation (a mode header, instructions). Cache-safe because it never changes mid-conversation.</p>
+<p><strong>② The dynamic channel — <code>prefetch(query)</code></strong> → goes into the <em>latest user message</em> (the fresh back). Used for per-turn recall that changes constantly. Must go at the back so it doesn't poison the prefix.</p>
+<p>Built-in file memory leans on ① (your <code>MEMORY.md</code> is loaded once at session start and rides in the stable prefix). Honcho leans hard on ② (it re-recalls relevant context as the conversation moves). Same ABC, two cache-aware doors.</p></div>
+
+<div class="box qa"><span class="label">But if dynamic memory is injected every turn, doesn't it pile up as stale blocks in the history and wreck the cached prefix?</span>
+<p>This is the question that <em>should</em> worry you, and Hermes's answer is the neatest trick in the whole memory system. The recall block is injected <strong>at API-call time into a throwaway copy of only the current turn's user message</strong> — the stored <code>messages</code> list is <em>never</em> mutated (see <span class="filepath">agent/conversation_loop.py</span>, ~line 765: "the original message in <code>messages</code> is never mutated, so nothing leaks into session persistence"). Consequences:</p>
+<p>• Past user messages in the real history stay <strong>clean</strong> — they never contained a memory block, so nothing accumulates.</p>
+<p>• Because the history is clean, the cached <strong>prefix stays byte-stable</strong> turn to turn. The fresh recall only ever rides on the newest message (the already-uncached tail).</p>
+<p>• On the next turn, last turn's recall block simply <em>vanishes</em> (it was only ever in a per-call copy) and a new one is computed for the new tail.</p>
+<p>So "injected every turn" does not mean "appended forever." It's injected, used for one call, and discarded — the persisted conversation and the cached prefix never see it. (The block is fenced in <code>&lt;memory-context&gt;</code> with a system note so the model treats it as reference data, not new user input; a streaming scrubber even strips the tags if the model echoes them.)</p></div>
+
+<div class="box warn"><span class="label">One external provider at a time (and built-in is always on)</span><p>The manager always runs the built-in provider, plus <strong>at most one external</strong> provider (Honcho <em>or</em> Mem0 <em>or</em> …, never two). So it's not "built-in <em>vs</em> Honcho" — it's "built-in <em>plus</em> Honcho." Two reasons for the single-external cap: (1) each external provider adds tool schemas → schema bloat (Axiom 2), and (2) competing models of "the truth about the user" would conflict. The in-tree set is also <em>closed</em> — new backends ship as standalone plugins, not in the repo (a maintenance-cost decision).</p></div>
+
+<h3>Honcho — dialectic user-modeling, explained from scratch</h3>
+<p>Honcho (<span class="filepath">plugins/memory/honcho/</span>) is the most sophisticated provider, and it's where the term you asked about lives. Let's build it up.</p>
+
+<h4>"User modeling"</h4>
+<p>Plain memory stores <em>facts</em> ("user lives in Bangalore"). <strong>User modeling</strong> goes further: it maintains an evolving <em>representation of the person</em> — their preferences, goals, working style, what they care about — refined over time across many conversations. Concretely, the representation is <em>natural-language text</em> that Honcho rewrites as it learns, not a vector or a row in a table. The aim isn't a fact list; it's a portable understanding the agent can reason <em>about</em>.</p>
+
+<h4>"Dialectic"</h4>
+<div class="box jargon"><span class="label">Dialectic</span><p>From philosophy: arriving at truth through <strong>reasoning and dialogue</strong> — question, consider, refine — rather than by lookup. In Honcho, "dialectic" means the system doesn't just retrieve stored facts; it runs an <strong>LLM reasoning pass</strong> over what it knows about you to answer "what's relevant here?" It <em>thinks about</em> the user, it doesn't just <em>fetch</em> them.</p></div>
+<p>So <strong>dialectic user-modeling</strong> = maintaining an evolving model of the person <em>and</em> reasoning over that model (with an LLM) to produce the most relevant context for the current moment — as opposed to keyword-matching a memory store.</p>
+
+<div class="box qa"><span class="label">Isn't that just RAG with extra steps?</span>
+<p>Fair instinct — but no, and the distinction is worth nailing because you'll meet it everywhere. <strong>RAG</strong> (retrieval-augmented generation) is: embed the query → find the top-k most <em>similar</em> stored chunks → paste them in verbatim. It's <em>lookup</em>: the system returns text it already had. <strong>Dialectic</strong> is: hand an LLM the evolving user representation and a question ("what about this user matters right now?") and let it <em>reason a fresh answer</em> — synthesising, inferring, weighing — text that was never stored as such. Retrieval fetches; dialectic concludes.</p>
+<p>Tellingly, Honcho offers <em>both</em> as separate tools: <code>honcho_search</code> (semantic search — the RAG-style path) and <code>honcho_chat</code> (the dialectic-reasoning path, explicitly flagged as higher-cost because it spends an LLM call), plus <code>honcho_profile</code> for the plain fact card. Same backend, three retrieval philosophies — and the agent picks per need.</p></div>
+
+<h4>The "peer" framing</h4>
+<p>Honcho models the conversation as <strong>peers</strong>: it keeps a representation of the <em>user</em> peer (its evolving model of you, plus a "peer card" of key facts) <em>and</em> a representation of the <em>AI</em> peer (its model of the assistant, plus an identity card). Both sides are modeled, so the agent has a consistent sense of self <em>and</em> of you across sessions.</p>
+
+<h4>How it injects context (note the cache discipline)</h4>
+<p>Everything goes into the <strong>user message</strong> at call time (the discarded-copy mechanism above), wrapped in <code>&lt;memory-context&gt;</code> fences. Only a tiny static "mode header" goes in the system prompt. Two layers fire on independent cadences:</p>
+<ul>
+<li><strong>Layer 1 — base context</strong>, refreshed every <code>contextCadence</code> turns: a session summary, the user representation, the user peer card, the AI self-representation, the AI identity card.</li>
+<li><strong>Layer 2 — dialectic supplement</strong>, fired every <code>dialecticCadence</code> turns (the setup wizard writes <code>2</code> on new configs): a multi-pass LLM reasoning step about you, capped (e.g. ~600 chars) and appended after the base context.</li>
+</ul>
+<p>Both are joined and then truncated to a <code>contextTokens</code> budget (word-boundary safe). These <code>honcho.*</code> knobs live in <code>config.yaml</code>.</p>
+<div class="box qa"><span class="label">Why cadences? Why not refresh the model of me every single turn?</span>
+<p>Because the dialectic pass <em>spends an LLM call of its own</em> — recall and reasoning aren't free. Running them every turn would add latency and cost to every message. Cadence is the throttle: refresh the expensive stuff every N turns and reuse it in between. The tradeoff is mild staleness (your model might be a turn or two behind) in exchange for not paying a second LLM call on every line you type. It's the same "pay for the expensive thing periodically, not constantly" logic as compression.</p></div>
+<div class="box jargon"><span class="label">Cold start vs warm session</span><p>The first dialectic pass picks its own prompt based on state. <strong>Cold</strong> (nothing cached yet): "Who is this person — preferences, goals, working style?" <strong>Warm</strong> (context already present): "Given what's been discussed so far, what's most relevant <em>now</em>?" Same machinery, biased toward biography when it knows nothing and toward the live thread once it does.</p></div>
+
+<div class="box qa"><span class="label">Does this ship my data to a third party? And does it run during automated jobs?</span>
+<p>Honcho Cloud is an external service, so yes — using the cloud option sends conversation content to Honcho to build the model (there's also a self-hosted option if you'd rather keep it in-house; <code>hermes memory setup honcho</code> covers both). Two guards worth knowing: writes are scoped by an <code>agent_context</code> flag so <em>non-primary</em> runs (subagents, flushes) don't corrupt your user model, and <strong>cron jobs run with <code>skip_memory=True</code> by default</strong> — a scheduled job's system prompt should never be mistaken for you talking. Memory is opt-in and built for the interactive, primary-user path.</p></div>
+
+<div class="box key"><span class="label">Remember</span><p>Built-in memory = the agent keeps a notebook (mostly the static channel, in the cached front). Honcho = a separate service maintains an evolving, reasoned model of both peers and feeds the relevant slice into the <em>back</em> of the prompt on a cadence — via a discarded per-call copy, so nothing pollutes the history or the cache. "Dialectic" is the tell that it <em>reasons</em> over the model (an LLM call) rather than just <em>retrieving</em> (RAG). And it's built-in <em>plus</em> one external, never two.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 4 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 4</div>
+<h2 id="m4">Sessions &amp; Persistence — the first durable SQLite store</h2>
+<p class="lead">Memory persists <em>understanding</em>. Sessions persist the <em>conversations themselves</em>. This is one of the two SQLite databases you asked about.</p>
+
+<h3>What a "session" is</h3>
+<p>A <strong>session</strong> is one continuous conversation thread — its full message history plus metadata (which model, which platform, when it started/ended, who it's with). The CLI has sessions; every chat on every gateway platform is a session; subagents and cron runs get their own sessions too.</p>
+
+<h3>Why store them in a database at all</h3>
+<p>Early versions used one JSON-lines file per session. That breaks down once you want: fast <em>search</em> across all past conversations, many writers at once (the gateway juggles many platforms simultaneously), and structured queries ("show CLI sessions from this directory"). The answer is a real database — and Hermes uses <strong>SQLite</strong>.</p>
+<div class="box jargon"><span class="label">SQLite</span><p>A full SQL database that lives in a <em>single file</em> on disk, with no separate server process — the database engine runs inside your app. Perfect for a local-first tool: zero setup, portable, transactional. "Durable" just means it's written to disk and survives restarts (as opposed to living only in RAM).</p></div>
+
+<h3>The session store: hermes_state.py</h3>
+<p>The class is <code>SessionDB</code> in <span class="filepath">hermes_state.py</span>. Its header lists the design decisions verbatim; here's what each means:</p>
+<table>
+<tr><th>Decision</th><th>What it means / why</th></tr>
+<tr><td><strong>WAL mode</strong></td><td>"Write-Ahead Logging" — a SQLite mode that lets many readers and one writer work concurrently without blocking each other. Needed because the gateway reads/writes sessions across many platforms at once.</td></tr>
+<tr><td><strong>FTS5 full-text search</strong></td><td>A built-in SQLite extension that indexes message text so you can search <em>across every past conversation</em> fast. This powers cross-session recall ("what did we decide about X last month?").</td></tr>
+<tr><td><strong>parent_session_id chains</strong></td><td>Sessions link to a parent, forming a lineage. Used for compression splits (Module 2) and for branching a conversation. The store can tell a "compression child" from a "branch child" via markers in the session's <code>model_config</code> JSON.</td></tr>
+<tr><td><strong>source tagging</strong></td><td>Each session records its origin (<code>cli</code>, <code>telegram</code>, <code>discord</code>, <code>cron</code>…) so you can filter by where it happened.</td></tr>
+</table>
+<div class="box jargon"><span class="label">WAL, in one sentence</span><p>Instead of writing changes directly over the main database file (which forces readers to wait), the writer appends them to a side "write-ahead log" and folds them in later — so reads and the write don't trip over each other.</p></div>
+<div class="box jargon"><span class="label">FTS5, in one sentence</span><p>A virtual table that keeps an inverted index of words → messages, so "find every message mentioning <em>kanban</em>" is instant instead of scanning every row.</p></div>
+
+<h3>How this connects to subagents</h3>
+<p>This is the part most relevant to your "SQLite for subagent tracking" question. When a subagent runs (Module&nbsp;5), it gets its <em>own</em> session, and that session is linked back to its parent. The lineage markers in the session DB — <code>parent_session_id</code> plus a <code>_delegate_from</code> field stored in the session's JSON config — are exactly how Hermes <strong>tracks which subagent belongs to which parent conversation</strong>. So one of the "two durable SQLite stores" for subagent tracking is simply the session DB recording the parent→child relationship.</p>
+
+<h3>Cross-session recall with LLM summarization</h3>
+<p>FTS5 finds candidate past sessions; a side-LLM then summarises them into something compact enough to inject. That's the <code>session_search</code> capability — it's how Hermes answers questions about conversations that are no longer in the live window. (The side-LLM is routed through the <em>auxiliary client</em>, Module&nbsp;7.)</p>
+<div class="box key"><span class="label">Remember</span><p>Sessions = the durable record of conversations, in a single SQLite file (WAL for concurrency, FTS5 for search). Subagent tracking, at the session level, is just parent→child links in this same database.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 5 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 5</div>
+<h2 id="m5">Subagents &amp; Delegation</h2>
+<p class="lead">Here are your last two confusing terms: "in-memory async delegation" and "the second durable SQLite store." There are <strong>three distinct mechanisms</strong> here — keeping them separate is the whole battle.</p>
+
+<h3>Why subagents exist at all</h3>
+<p>One agent in one conversation has one context window. That creates three problems a subagent solves:</p>
+<ul>
+<li><strong>Context isolation</strong> — a big research task would flood the main window with intermediate junk. Delegate it; the child does the messy work in <em>its own</em> window, and the parent only sees a clean summary.</li>
+<li><strong>Parallelism</strong> — several independent sub-tasks can run at once instead of serially.</li>
+<li><strong>Restricted capability</strong> — a focused worker should have a narrow toolset and no ability to, say, write to your shared memory or message people on your behalf.</li>
+</ul>
+
+<h3>Mechanism 1 — synchronous delegation (the default)</h3>
+<p><span class="filepath">tools/delegate_tool.py</span> exposes the <code>delegate_task</code> tool. It spawns a child <code>AIAgent</code> with a fresh conversation, its own <code>task_id</code> (its own terminal session, file caches), and a restricted toolset. By default the parent <strong>blocks</strong> — it waits for the child to finish and return a summary, then continues. The parent's context sees only the delegation call and the summary, never the child's internal steps.</p>
+<h4>Roles and guardrails</h4>
+<ul>
+<li><code>role="leaf"</code> (default) — a focused worker that <em>cannot</em> delegate further, and is stripped of dangerous/shared tools (<code>delegate_task</code>, <code>memory</code>, <code>send_message</code>, <code>clarify</code>, <code>execute_code</code>, <code>cronjob</code> — the <code>DELEGATE_BLOCKED_TOOLS</code> set).</li>
+<li><code>role="orchestrator"</code> — retains <code>delegate_task</code> so it can spawn its own workers, bounded by <code>max_spawn_depth</code> (default 2) so you can't get infinite nesting.</li>
+<li><strong>Batch/parallel:</strong> pass <code>tasks: [...]</code> and each gets its own subagent concurrently, capped by <code>max_concurrent_children</code> (default 3).</li>
+</ul>
+<div class="box note"><span class="label">This is "multi-agent," demystified</span><p>A "multi-agent system" here is not exotic — it's the same <code>AIAgent</code> class instantiated again with a narrower toolset and a focused goal, run from inside a tool call. The parent orchestrates by calling a tool; the children are just more loops.</p></div>
+
+<h3>Mechanism 2 — in-memory async delegation</h3>
+<p>Now the term you asked about. With <code>background=true</code>, <code>delegate_task</code> does <em>not</em> block. It returns a handle immediately so the user and the model keep working, and the child runs in the background. Let's unpack "in-memory async":</p>
+<div class="box jargon"><span class="label">"async" / "in-memory"</span><p><strong>Async</strong> = the parent doesn't wait; the child runs concurrently and its result arrives <em>later</em>. <strong>In-memory</strong> = the bookkeeping for that pending child lives in <em>RAM</em> in the running process (a module-level executor + registry), <em>not</em> written to a database. So it's fast and simple, but it does <strong>not survive a process restart</strong> — if Hermes is killed, the background child is gone.</p></div>
+<p>Implementation (<span class="filepath">tools/async_delegation.py</span>): the child runs on a daemon thread-pool executor. When it finishes, it pushes a completion event onto a <strong>shared completion queue</strong> (<code>process_registry.completion_queue</code>). The CLI and gateway already drain that queue whenever the agent is <em>idle</em>, and turn each event into a fresh user/internal turn.</p>
+<div class="box key"><span class="label">Why re-enter as a NEW turn? (Axioms 1 &amp; the alternation rule)</span><p>The result could finish at any moment — possibly mid-tool-exchange. If it were spliced into the middle of the transcript it would (a) break role alternation and (b) mutate past context and blow the cache. So Hermes deliberately reuses the "idle → new turn" rail: the result surfaces as a brand-new turn only when the agent is between turns. This is a textbook example of the two axioms <em>dictating</em> an architecture, not just constraining it.</p></div>
+<div class="box warn"><span class="label">Durability caveat (stated in the code)</span><p>Background async delegation is detached from the current turn but still <em>process-local</em>. For work that must survive a restart, you use <code>cronjob</code> or a backgrounded terminal process with completion notification instead — those persist; the in-memory executor does not.</p></div>
+
+<h3>Mechanism 3 — durable SQLite tracking</h3>
+<p>So where does SQLite come in for multi-agent work? Two places — these are the "two durable stores":</p>
+<h4>(a) The session DB (from Module 4)</h4>
+<p>Every subagent run is a session linked to its parent via <code>parent_session_id</code> + the <code>_delegate_from</code> marker. That's durable parent→child <em>lineage</em> tracking, on disk, in the same SQLite file as everything else.</p>
+<h4>(b) The Kanban board</h4>
+<p>For genuinely <em>multi-agent, multi-worker</em> collaboration that must outlive any single process, Hermes has a Kanban system backed by its own SQLite database (<span class="filepath">hermes_cli/kanban_db.py</span>).</p>
+<div class="box jargon"><span class="label">Kanban board</span><p>A shared task board (think Trello columns: to-do → in-progress → done) stored durably in SQLite, so multiple agents/profiles/workers can collaborate on the same set of tasks even across restarts and machines. Tables include <code>tasks</code>, <code>task_links</code> (dependencies), <code>task_runs</code> (each attempt), <code>task_events</code> (an audit log), <code>task_comments</code>, <code>task_attachments</code>, and notify subscriptions.</p></div>
+<p>A long-lived <strong>dispatcher</strong> loop (by default running inside the gateway, every ~60s) reclaims stale claims, promotes ready tasks, atomically claims one, and spawns the assigned worker profile. Isolation has two levels:</p>
+<ul>
+<li><strong>Board</strong> = a hard boundary — a worker is pinned to one board via an env var and can't see others.</li>
+<li><strong>Tenant</strong> = a soft namespace <em>within</em> a board — one specialist fleet can serve multiple "clients" with separate workspace paths and memory keys.</li>
+</ul>
+<p>And a safety valve: after a couple of consecutive failed attempts on a task, the dispatcher auto-blocks it so a broken task can't spin forever.</p>
+
+<div class="box key"><span class="label">The three mechanisms, side by side</span>
+<table>
+<tr><th>Mechanism</th><th>Blocks?</th><th>Survives restart?</th><th>Stored where</th></tr>
+<tr><td>Sync delegation</td><td>Yes</td><td>n/a (finishes in-turn)</td><td>RAM during run; session on disk</td></tr>
+<tr><td>Async delegation</td><td>No</td><td><strong>No</strong> (in-memory)</td><td>RAM + completion queue</td></tr>
+<tr><td>Kanban</td><td>No</td><td><strong>Yes</strong> (durable)</td><td>SQLite board DB</td></tr>
+</table>
+<p>"In-memory async delegation" = fire-and-forget child tracked in RAM. "Two durable SQLite stores" = the session DB (lineage) + the Kanban board (multi-worker queue).</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 6 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 6</div>
+<h2 id="m6">Skills — procedural memory the agent writes for itself</h2>
+<p class="lead">Module 3's memory stores facts about you. Skills store <em>know-how</em> — reusable procedures the agent (or a human) can author, and that the agent improves over time. This is the "self-improving" part of Hermes's pitch.</p>
+
+<h3>What a skill is</h3>
+<p>A skill is a folder with a <code>SKILL.md</code> file at its centre: a frontmatter block (name, a ≤60-char description, version, author, platform gating, tags) plus a body that tells the agent <em>how</em> to do something — when to use it, prerequisites, the procedure, pitfalls, verification. Heavier logic ships as helper <em>scripts</em> alongside it (the model shouldn't re-derive a parser every call), with <code>references/</code> and <code>templates/</code> as needed.</p>
+<div class="box jargon"><span class="label">Procedural vs declarative memory</span><p>Borrowed from cognitive science. <strong>Declarative</strong> memory = facts you can state ("Paris is the capital of France") — that's Module 3. <strong>Procedural</strong> memory = how to do things ("how to ride a bike") — that's skills. A skill is a procedure the agent can load on demand instead of figuring it out from scratch.</p></div>
+
+<h3>Two shelves: built-in vs optional</h3>
+<ul>
+<li><span class="filepath">skills/</span> — bundled, active by default, organised by category.</li>
+<li><span class="filepath">optional-skills/</span> — heavier or niche skills shipped but <em>not</em> loaded until you install them (<code>hermes skills install …</code>). Keeping them off by default protects the context window.</li>
+</ul>
+<p>Skills also follow the agentskills.io open standard, so they're shareable across compatible agents.</p>
+
+<h3>How a skill enters the conversation (Axiom 1, again)</h3>
+<p>When you invoke a skill (e.g. <code>/some-skill</code>), its content is injected as a <strong>user message</strong>, not folded into the system prompt — same cache-preservation reasoning as memory. And slash-commands that change which skills/tools are active default to <em>deferred</em> invalidation (the change takes effect next session), with an opt-in <code>--now</code> to force it immediately, precisely so a casual toggle doesn't nuke the cache mid-conversation.</p>
+
+<h3>The closed learning loop</h3>
+<p>This is what makes Hermes "self-improving":</p>
+<ol>
+<li>After a complex task, the agent can <strong>author a new skill</strong> capturing what it figured out.</li>
+<li>Skills are <strong>improved during use</strong> — the agent can patch a skill that didn't quite work.</li>
+<li>The harness <strong>nudges</strong> the agent to persist knowledge (skills and memory) rather than letting it evaporate.</li>
+</ol>
+
+<h3>The curator — lifecycle management for self-authored skills</h3>
+<p>If an agent keeps creating skills, you'd drown in stale ones. The <strong>curator</strong> (<span class="filepath">agent/curator.py</span>) is a background maintenance system that tracks usage and retires what's gone cold.</p>
+<div class="box jargon"><span class="label">Curator, in one breath</span><p>A janitor for agent-created skills. A sidecar file (<span class="filepath">~/.hermes/skills/.usage.json</span>) records per-skill use/view/patch counts and last activity. On a schedule, the curator marks unused skills <em>stale</em>, then <em>archives</em> the long-dead ones — never deletes (max action is archive, and archives are restorable).</p></div>
+<p>Its invariants are instructive about safe autonomy:</p>
+<ul>
+<li>It only touches skills with <code>created_by: "agent"</code> — bundled and human-installed skills are off-limits.</li>
+<li>It never deletes; the most destructive action is archiving to <span class="filepath">.archive/</span>.</li>
+<li><strong>Pinned</strong> skills are exempt from every auto-transition and from the LLM review pass — a human override.</li>
+</ul>
+<div class="box key"><span class="label">Remember</span><p>Skills = procedural memory the agent can author, load on demand, and improve — kept lean by the optional/installed split and tidy by the curator. The cache discipline (inject as user message, defer invalidation) is the same as everywhere else.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 7 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 7</div>
+<h2 id="m7">The Edges — where capability is allowed to sprawl</h2>
+<p class="lead">Axiom 2 says keep the core narrow and push capability outward. This module is the "outward": the extension and front-end systems. Together they're also the toolkit for building specialised harnesses (Module 8).</p>
+
+<h3>The gateway and platform adapters</h3>
+<p>One core agent, many places to talk to it. The <strong>gateway</strong> (<span class="filepath">gateway/</span>) is a single process that connects the agent to ~20 messaging platforms. Each platform is an <strong>adapter</strong> under <span class="filepath">gateway/platforms/</span> implementing a common interface (receive a message, send a reply, handle that platform's quirks). Adding a platform means writing one adapter, not touching the core — breadth at the edge.</p>
+<p>The gateway also owns <strong>sessions</strong> per chat (Module 4) and the rules for when a conversation persists, resets, or queues messages while the agent is busy. (See <span class="filepath">docs/session-lifecycle.md</span>.)</p>
+
+<h3>Toolsets per front-end</h3>
+<p>Recall Module 1: which tools are <em>exposed</em> is a per-context decision. The gateway gives each platform a base toolset; profiles and config narrow or widen it. This is the primary dial for "what can the agent do <em>here</em>."</p>
+
+<h3>Profiles — fully isolated instances</h3>
+<div class="box jargon"><span class="label">Profile</span><p>A completely separate instance of Hermes with its own <span class="filepath">HERMES_HOME</span> directory — its own config, API keys, memory, sessions, skills, gateway. The mechanism: <code>_apply_profile_override()</code> sets the <code>HERMES_HOME</code> env var <em>before any module imports</em>, and all paths go through <code>get_hermes_home()</code>, so everything automatically scopes to the active profile.</p></div>
+<p>Profiles are how you run, say, a "work" Hermes and a "personal" Hermes side by side with zero cross-contamination — and, as we'll see, the backbone of a specialised harness.</p>
+
+<h3>Plugins — runtime-loaded capability</h3>
+<p>Plugins live in <span class="filepath">~/.hermes/plugins/</span> (or pip entry points) and are discovered at startup. A plugin's <code>register(ctx)</code> can add tools, add CLI subcommands, and hook into lifecycle events (<code>pre_tool_call</code>, <code>post_tool_call</code>, <code>on_session_start</code>, …). There are specialised plugin <em>kinds</em> too — memory providers (Module 3), model providers (each inference backend is a plugin), context engines, image generators.</p>
+<div class="box warn"><span class="label">The hard rule</span><p>Plugins MUST NOT modify core files. If a plugin needs something the framework doesn't expose, you widen the <em>generic</em> plugin surface (a new hook, a new ctx method) — you never hardcode plugin-specific logic into the core. This is what keeps the edge from leaking back into the waist.</p></div>
+
+<h3>MCP — connecting external tool servers</h3>
+<div class="box jargon"><span class="label">MCP (Model Context Protocol)</span><p>An open standard for exposing tools/data to an AI agent as an external <em>server</em> the agent connects to. Instead of building a capability into Hermes, you run (or point at) an MCP server, and Hermes's built-in MCP client makes its tools available. Zero permanent core footprint, and the same server works with any MCP-compatible host. It's rung 5 of the footprint ladder.</p></div>
+
+<h3>Cron — scheduled, unattended runs</h3>
+<p><span class="filepath">cron/</span> lets the agent (via the <code>cronjob</code> tool) or the user (via <code>hermes cron</code>) schedule jobs: "every morning at 9, summarise overnight emails and message me on Telegram." Jobs support natural-language schedules, per-job model/skill overrides, a pre-run data-collection script whose output is injected into the prompt, and delivery to any platform. Hardening matters here because it runs unattended: a 3-minute hard interrupt per run, a file lock so two processes can't double-fire a tick, and <code>skip_memory=True</code> by default (you don't want a cron system-prompt corrupting your user model).</p>
+<div class="box note"><span class="label">Note on cache &amp; alternation</span><p>Cron deliveries land in their <em>own</em> session with header/footer framing, deliberately <em>not</em> mirrored into your main chat — so a scheduled job can't break the message-role alternation of your live conversation. The same discipline, one more time.</p></div>
+
+<h3>The auxiliary client (a quiet but important edge)</h3>
+<p>Not all LLM work should use your main, expensive model. <span class="filepath">agent/auxiliary_client.py</span> routes "side" tasks — generating a session title, summarising search results, vision, embeddings, the curator's review pass — to separately-configured (often cheaper/faster) models. It's why a big conversation doesn't pay top-tier prices just to name itself.</p>
+<div class="box key"><span class="label">Remember</span><p>The edges — gateway/adapters, toolsets, profiles, plugins, MCP, cron, auxiliary models — are where Hermes is allowed to be huge. Each one adds capability <em>without</em> enlarging the per-call core. That's Axiom 2 realised, and it's the menu you build a specialised harness from.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- MODULE 8 -->
+<!-- ==================================================================== -->
+<div class="mod-tag">Module 8</div>
+<h2 id="m8">Specialised Harnesses — a Marketer's Hermes, a PM's Hermes</h2>
+<p class="lead">Your original question: could you build a specialised harness for a specific role? The answer Hermes points to is yes — and mostly <em>without writing core code</em>, by composing the edges from Module 7.</p>
+
+<h3>The key reframe</h3>
+<p>"A specialised harness" sounds like a fork. It usually shouldn't be. Because Hermes separates <em>core</em> (the loop, caching, dispatch) from <em>edges</em> (what the agent knows, can do, remembers, and is connected to), specialisation is mostly a <strong>configuration and content</strong> problem, not an engineering one. A role-specific harness is a recipe over these dials:</p>
+<table>
+<tr><th>Dial</th><th>What it specialises</th><th>Module</th></tr>
+<tr><td><strong>Profile</strong></td><td>An isolated instance — its own keys, memory, sessions, identity.</td><td>7</td></tr>
+<tr><td><strong>Toolset selection</strong></td><td>Exactly which tools this role sees (and pays for).</td><td>1, 7</td></tr>
+<tr><td><strong>Skill pack</strong></td><td>The role's procedures and playbooks.</td><td>6</td></tr>
+<tr><td><strong>MCP servers / plugins</strong></td><td>Connections to the role's real systems of record.</td><td>7</td></tr>
+<tr><td><strong>Memory config</strong></td><td>What the agent models about this role's world.</td><td>3</td></tr>
+<tr><td><strong>Cron jobs</strong></td><td>The role's recurring rituals, run unattended.</td><td>7</td></tr>
+<tr><td><strong>Personality / skin</strong></td><td>Voice and presentation appropriate to the role.</td><td>—</td></tr>
+</table>
+
+<h3>Worked example — "Marketer's Hermes"</h3>
+<ul>
+<li><strong>Profile:</strong> <code>marketer</code>, isolated from your dev profile.</li>
+<li><strong>Toolsets:</strong> <code>web</code>, <code>search</code>, <code>browser</code>, <code>vision</code>, <code>image_gen</code>, <code>messaging</code>; probably <em>off</em>: <code>terminal</code>, <code>code_execution</code>, <code>debugging</code>.</li>
+<li><strong>Skill pack:</strong> "draft a campaign brief," "audit a landing page," "turn a blog post into a thread," "weekly SEO report" — each a <code>SKILL.md</code> + helper scripts.</li>
+<li><strong>MCP / plugins:</strong> connectors to the analytics/SEO/CRM tools the team already uses (e.g. an SEO data MCP, a CRM MCP), so the agent reads real numbers, not vibes.</li>
+<li><strong>Memory:</strong> models brand voice, ICP, past campaigns, what messaging landed.</li>
+<li><strong>Cron:</strong> "every Monday 8am, pull last week's campaign metrics and post a funnel summary to the #marketing Slack channel."</li>
+</ul>
+
+<h3>Worked example — "PM's Hermes"</h3>
+<ul>
+<li><strong>Toolsets:</strong> <code>web</code>, <code>search</code>, <code>file</code>, <code>messaging</code>, <code>delegation</code> (to fan out research); maybe <code>kanban</code> for tracking workstreams.</li>
+<li><strong>Skill pack:</strong> "write a PRD from notes," "triage this bug list," "draft a launch checklist," "summarise customer interviews into themes."</li>
+<li><strong>MCP / plugins:</strong> issue tracker, docs, calendar, the analytics warehouse.</li>
+<li><strong>Delegation:</strong> a PM task often fans into parallel research — exactly what batch <code>delegate_task</code> is for (Module 5).</li>
+<li><strong>Cron:</strong> "daily standup digest," "weekly roadmap-vs-actual diff."</li>
+</ul>
+
+<h3>When config is NOT enough</h3>
+<p>You drop down a rung on the footprint ladder only when a role needs a genuinely new <em>capability</em>, not just a new configuration:</p>
+<ul>
+<li>Needs a structured tool that doesn't exist and isn't reachable via terminal/MCP → write a <strong>plugin tool</strong> (rung 4) or an <strong>MCP server</strong> (rung 5).</li>
+<li>Needs a different <em>kind</em> of memory model → a memory-provider plugin (Module 3).</li>
+<li>Needs a different front-end → a gateway adapter (Module 7).</li>
+</ul>
+<p>You almost never need to touch the core loop, caching, or dispatch — and if you think you do, that's the signal to widen a generic extension surface instead.</p>
+
+<div class="box key"><span class="label">The big lesson for harness design</span><p>The reason Hermes can spawn role-specific variants cheaply is the <em>same</em> reason it stays affordable and maintainable: a clean line between a small, stable <strong>core</strong> (the loop + the two axioms) and a large, swappable set of <strong>edges</strong> (tools, skills, memory, platforms, schedules). When you design your own harness, draw that line first. Everything else — specialisation included — becomes composition over the edges rather than surgery on the core.</p></div>
+
+
+<!-- ==================================================================== -->
+<!-- GLOSSARY -->
+<!-- ==================================================================== -->
+<h2 id="glossary">Glossary</h2>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>Harness / scaffolding</td><td>The software wrapped around an LLM to make it act like an agent.</td></tr>
+<tr><td>Agent loop</td><td>The cycle: send context → model answers or asks for a tool → run tool → append result → repeat.</td></tr>
+<tr><td>Turn</td><td>One user message + the whole response (possibly many iterations) until a final answer.</td></tr>
+<tr><td>Iteration / step</td><td>One trip round the loop = one model call.</td></tr>
+<tr><td>Message / role</td><td>The transcript is a list of role-tagged messages: system, user, assistant, tool.</td></tr>
+<tr><td>Alternation rule</td><td>The message sequence must stay well-formed; no two same-role messages in a row, no synthetic message mid-exchange.</td></tr>
+<tr><td>Tool / function calling</td><td>A function the model can <em>request</em> by name; the harness runs it and returns the result.</td></tr>
+<tr><td>Tool schema</td><td>The JSON description of a tool, sent to the model on every call.</td></tr>
+<tr><td>Token</td><td>The chunk unit a model reads/writes; billing and the context window are measured in these.</td></tr>
+<tr><td>Context window</td><td>The finite span of tokens a model can see at once.</td></tr>
+<tr><td>Prefill</td><td>The phase where the model reads the input prompt (the expensive, cacheable part).</td></tr>
+<tr><td>KV cache</td><td>The stored Key/Value vectors from reading the prefix; what prompt caching reuses.</td></tr>
+<tr><td>Prompt caching</td><td>Persisting the KV cache across requests so an identical prefix is cheap to re-process.</td></tr>
+<tr><td>Compression</td><td>Summarising old conversation to free window space; the one sanctioned cache-breaker.</td></tr>
+<tr><td>Memory provider</td><td>A pluggable backend for cross-session recall, behind the MemoryProvider ABC.</td></tr>
+<tr><td>Dialectic user-modeling</td><td>Maintaining an evolving model of the user and <em>reasoning</em> over it (via an LLM) rather than looking facts up.</td></tr>
+<tr><td>Peer (Honcho)</td><td>A modeled participant — Honcho models both the user peer and the AI peer.</td></tr>
+<tr><td>Session</td><td>One continuous conversation thread, stored durably.</td></tr>
+<tr><td>SQLite</td><td>A serverless SQL database stored in a single file.</td></tr>
+<tr><td>WAL</td><td>Write-Ahead Logging — SQLite mode allowing concurrent readers with a writer.</td></tr>
+<tr><td>FTS5</td><td>SQLite's full-text search; an inverted index for fast text queries.</td></tr>
+<tr><td>Delegation / subagent</td><td>Spawning a child AIAgent with isolated context and a restricted toolset.</td></tr>
+<tr><td>Leaf vs orchestrator</td><td>A worker that can't delegate vs one that can spawn its own workers.</td></tr>
+<tr><td>Async delegation</td><td>Background subagent tracked in RAM; result re-enters as a new idle turn; not restart-durable.</td></tr>
+<tr><td>Completion queue</td><td>The shared queue idle agents drain to surface background results as new turns.</td></tr>
+<tr><td>Kanban board</td><td>Durable SQLite task board for multi-worker, restart-surviving collaboration.</td></tr>
+<tr><td>Skill</td><td>Procedural memory: a SKILL.md + scripts describing how to do a task.</td></tr>
+<tr><td>Curator</td><td>Background janitor that archives stale agent-created skills (never deletes).</td></tr>
+<tr><td>Profile</td><td>A fully isolated Hermes instance with its own HERMES_HOME.</td></tr>
+<tr><td>Plugin</td><td>Runtime-loaded capability that must not touch core files.</td></tr>
+<tr><td>MCP</td><td>Model Context Protocol — external tool servers an agent connects to.</td></tr>
+<tr><td>Footprint ladder</td><td>The cheapest-first order for adding capability; new core tool is the last resort.</td></tr>
+<tr><td>Auxiliary client</td><td>Routing of side-LLM tasks (titles, summaries, vision) to cheaper models.</td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<!-- CODE MAP -->
+<!-- ==================================================================== -->
+<h2 id="map">Code map — where each system lives</h2>
+<table>
+<tr><th>System</th><th>Primary files</th></tr>
+<tr><td>Agent loop / core</td><td><span class="filepath">run_agent.py</span> (AIAgent, run_conversation)</td></tr>
+<tr><td>Tools: dispatch &amp; discovery</td><td><span class="filepath">model_tools.py</span>, <span class="filepath">tools/registry.py</span>, <span class="filepath">tools/*.py</span></td></tr>
+<tr><td>Toolsets</td><td><span class="filepath">toolsets.py</span> (TOOLSETS, _HERMES_CORE_TOOLS)</td></tr>
+<tr><td>System prompt &amp; caching</td><td><span class="filepath">agent/system_prompt.py</span>, <span class="filepath">agent/prompt_builder.py</span>, <span class="filepath">agent/prompt_caching.py</span></td></tr>
+<tr><td>Compression</td><td><span class="filepath">agent/context_compressor.py</span>, <span class="filepath">agent/conversation_compression.py</span></td></tr>
+<tr><td>Memory</td><td><span class="filepath">agent/memory_provider.py</span>, <span class="filepath">agent/memory_manager.py</span>, <span class="filepath">plugins/memory/honcho/</span></td></tr>
+<tr><td>Sessions (SQLite #1)</td><td><span class="filepath">hermes_state.py</span> (SessionDB)</td></tr>
+<tr><td>Delegation / subagents</td><td><span class="filepath">tools/delegate_tool.py</span>, <span class="filepath">tools/async_delegation.py</span></td></tr>
+<tr><td>Kanban (SQLite #2)</td><td><span class="filepath">hermes_cli/kanban_db.py</span>, <span class="filepath">tools/kanban_tools.py</span>, <span class="filepath">gateway/kanban_watchers.py</span></td></tr>
+<tr><td>Skills &amp; curator</td><td><span class="filepath">skills/</span>, <span class="filepath">optional-skills/</span>, <span class="filepath">agent/curator.py</span>, <span class="filepath">tools/skill_usage.py</span></td></tr>
+<tr><td>Gateway / platforms</td><td><span class="filepath">gateway/run.py</span>, <span class="filepath">gateway/session.py</span>, <span class="filepath">gateway/platforms/</span></td></tr>
+<tr><td>Plugins</td><td><span class="filepath">hermes_cli/plugins.py</span>, <span class="filepath">plugins/</span></td></tr>
+<tr><td>Cron</td><td><span class="filepath">cron/jobs.py</span>, <span class="filepath">cron/scheduler.py</span></td></tr>
+<tr><td>Profiles</td><td><span class="filepath">hermes_cli/main.py</span> (_apply_profile_override), <span class="filepath">hermes_constants.py</span></td></tr>
+<tr><td>Auxiliary models</td><td><span class="filepath">agent/auxiliary_client.py</span></td></tr>
+</table>
+
+<footer>
+Understanding Hermes — a study companion authored from the hermes-agent source tree.<br>
+The repository's own developer guide, <span class="filepath">AGENTS.md</span>, remains the authoritative reference; this book is the conceptual on-ramp to it.<br>
+Read alongside <span class="filepath">CLAUDE.md</span> in the repo root for navigation tips.
+</footer>
+
+</div>
+</main>
+</div>
+
+<!-- ========== Floating Raycast-style notes window ========== -->
+<button id="showSidebar" title="Show sidebar">&#9776;</button>
+<div id="noteWin" aria-label="Notes">
+  <div class="nw-bar" id="nwBar">
+    <div class="nw-lights">
+      <button class="nw-light nw-close" id="nwClose" title="Close"></button>
+      <button class="nw-light nw-min" id="nwMin" title="Minimize"></button>
+      <button class="nw-light nw-zoom" id="nwZoom" title="Zoom"></button>
+    </div>
+    <div class="nw-title" id="nwTitle">Note</div>
+    <div class="nw-actions"><button id="nwAdd" title="New note">+</button></div>
+  </div>
+  <div class="nw-body" id="nwBody" contenteditable="true" spellcheck="true"
+       data-ph="Start typing your note…" data-empty="true"></div>
+  <div class="nw-toolbar" id="nwToolbar">
+    <button data-cmd="formatBlock" data-val="H2" title="Heading">H</button>
+    <button data-cmd="bold" title="Bold"><b>B</b></button>
+    <button data-cmd="italic" title="Italic"><i>I</i></button>
+    <button data-cmd="underline" title="Underline"><u>U</u></button>
+    <button data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+    <button data-cmd="formatBlock" data-val="PRE" title="Code block">&lt;/&gt;</button>
+    <button data-cmd="createLink" title="Link">&#128279;</button>
+    <button data-cmd="insertUnorderedList" title="Bullet list">&#8226;</button>
+    <button data-cmd="insertOrderedList" title="Numbered list">1.</button>
+    <button data-cmd="formatBlock" data-val="P" title="Clear formatting">&#10005;</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var LS="hermesGuideNotes", LS_UI="hermesGuideNotesUI";
+  var win=document.getElementById("noteWin"),
+      bodyEl=document.getElementById("nwBody"),
+      titleEl=document.getElementById("nwTitle"),
+      listEl=document.getElementById("noteList");
+  var notes=[], activeId=null, saveTimer=null, zoomPrev=null;
+
+  function read(){ try{ notes=JSON.parse(localStorage.getItem(LS))||[]; }catch(e){ notes=[]; } }
+  function persist(){ try{ localStorage.setItem(LS, JSON.stringify(notes)); }catch(e){} }
+  function uid(){ return "n"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+  function find(id){ for(var i=0;i<notes.length;i++) if(notes[i].id===id) return notes[i]; return null; }
+  function titleOf(n){
+    if(n.title && String(n.title).trim()) return String(n.title).trim();
+    var tmp=document.createElement("div"); tmp.innerHTML=n.html||"";
+    var t=(tmp.textContent||"").replace(/ /g," ").trim().split("\n")[0].trim();
+    if(!t) return "New note";
+    var words=t.split(/\s+/);
+    var out=words.slice(0,3).join(" ");
+    if(words.length>3) out+="…";
+    return out;
+  }
+
+  function renderList(){
+    listEl.innerHTML="";
+    if(!notes.length){ listEl.innerHTML='<div class="note-empty">No notes yet. Tap + to add one.</div>'; return; }
+    notes.slice().sort(function(a,b){return b.updated-a.updated;}).forEach(function(n){
+      var row=document.createElement("div"); row.className="note-item"+(n.id===activeId?" active":"");
+      var t=document.createElement("span"); t.className="t"; t.textContent=titleOf(n);
+      var del=document.createElement("button"); del.className="del"; del.innerHTML="&#10005;"; del.title="Delete note";
+      row.appendChild(t); row.appendChild(del);
+      row.addEventListener("click", function(e){ if(e.target===del) return; openNote(n.id); });
+      del.addEventListener("click", function(e){ e.stopPropagation(); if(confirm("Delete this note?")) deleteNote(n.id); });
+      listEl.appendChild(row);
+    });
+  }
+
+  function syncEmpty(){ bodyEl.setAttribute("data-empty", bodyEl.textContent.trim()===""?"true":"false"); }
+  function updTitle(){ var n=find(activeId); titleEl.textContent=n?titleOf(n):"Note"; syncEmpty(); }
+
+  function openNote(id){
+    var n=find(id); if(!n) return;
+    activeId=id; bodyEl.innerHTML=n.html||""; updTitle();
+    win.classList.add("open"); win.classList.remove("min");
+    renderList(); bodyEl.focus(); persistUI();
+  }
+  function newNote(){ var n={id:uid(),html:"",updated:Date.now()}; notes.push(n); persist(); openNote(n.id); }
+  function deleteNote(id){
+    notes=notes.filter(function(x){return x.id!==id;}); persist();
+    if(activeId===id){ activeId=null; win.classList.remove("open"); }
+    renderList(); persistUI();
+  }
+
+  bodyEl.addEventListener("input", function(){
+    var n=find(activeId); if(!n) return;
+    n.html=bodyEl.innerHTML; n.updated=Date.now(); updTitle();
+    clearTimeout(saveTimer); saveTimer=setTimeout(function(){ persist(); renderList(); }, 350);
+  });
+
+  // toolbar (preserve selection via mousedown preventDefault)
+  document.querySelectorAll("#nwToolbar [data-cmd]").forEach(function(b){
+    b.addEventListener("mousedown", function(e){ e.preventDefault(); });
+    b.addEventListener("click", function(){
+      var c=b.getAttribute("data-cmd"), v=b.getAttribute("data-val")||null;
+      if(c==="createLink"){ var u=prompt("Link URL:","https://"); if(u) document.execCommand(c,false,u); }
+      else document.execCommand(c,false,v);
+      bodyEl.focus();
+      var n=find(activeId); if(n){ n.html=bodyEl.innerHTML; n.updated=Date.now(); persist(); updTitle(); renderList(); }
+    });
+  });
+
+  // window controls
+  document.getElementById("nwClose").onclick=function(){ win.classList.remove("open"); renderList(); persistUI(); };
+  document.getElementById("nwMin").onclick=function(){ win.classList.toggle("min"); };
+  document.getElementById("nwZoom").onclick=function(){ toggleZoom(); };
+  document.getElementById("nwAdd").onclick=newNote;
+  document.getElementById("noteAddSide").onclick=newNote;
+
+  function toggleZoom(){
+    if(zoomPrev){ for(var k in zoomPrev) win.style[k]=zoomPrev[k]; zoomPrev=null; }
+    else{
+      zoomPrev={left:win.style.left,top:win.style.top,right:win.style.right,width:win.style.width,height:win.style.height};
+      win.style.right="auto"; win.style.left="5vw"; win.style.top="5vh"; win.style.width="90vw"; win.style.height="86vh";
+    }
+    persistUI();
+  }
+
+  // editable window title (double-click to rename)
+  var titleEditing=false;
+  titleEl.addEventListener("dblclick", function(){
+    if(!find(activeId)) return;
+    titleEditing=true;
+    titleEl.setAttribute("contenteditable","true");
+    titleEl.focus();
+    var r=document.createRange(); r.selectNodeContents(titleEl);
+    var sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  });
+  function commitTitle(){
+    if(!titleEditing) return;
+    titleEditing=false; titleEl.removeAttribute("contenteditable");
+    var n=find(activeId);
+    if(n){
+      var v=titleEl.textContent.trim();
+      if(v) n.title=v; else delete n.title;
+      n.updated=Date.now(); persist(); renderList();
+    }
+    updTitle();
+  }
+  function cancelTitle(){
+    if(!titleEditing) return;
+    titleEditing=false; titleEl.removeAttribute("contenteditable"); updTitle();
+  }
+  titleEl.addEventListener("keydown", function(e){
+    if(!titleEditing) return;
+    if(e.key==="Enter"){ e.preventDefault(); titleEl.blur(); }
+    else if(e.key==="Escape"){ e.preventDefault(); cancelTitle(); titleEl.blur(); }
+  });
+  titleEl.addEventListener("blur", function(){ commitTitle(); });
+
+  // dragging by the title bar
+  var drag=null, barEl=document.getElementById("nwBar");
+  barEl.addEventListener("mousedown", function(e){
+    if(e.target.closest(".nw-lights") || e.target.closest(".nw-actions")) return;
+    if(titleEditing || e.target===titleEl || e.target.closest(".nw-title")) return;
+    drag={x:e.clientX,y:e.clientY,l:win.offsetLeft,t:win.offsetTop};
+    win.style.right="auto"; document.body.style.userSelect="none";
+  });
+  window.addEventListener("mousemove", function(e){
+    if(!drag) return;
+    win.style.left=Math.max(0,(drag.l+e.clientX-drag.x))+"px";
+    win.style.top=Math.max(0,(drag.t+e.clientY-drag.y))+"px";
+  });
+  window.addEventListener("mouseup", function(){ if(drag){ drag=null; document.body.style.userSelect=""; persistUI(); } });
+
+  // focus mode
+  document.getElementById("focusToggle").onclick=function(){ document.body.classList.add("focus"); persistUI(); };
+  document.getElementById("showSidebar").onclick=function(){ document.body.classList.remove("focus"); persistUI(); };
+
+  // persistence of window/UI state
+  function persistUI(){
+    try{ localStorage.setItem(LS_UI, JSON.stringify({
+      open:win.classList.contains("open"), activeId:activeId,
+      focus:document.body.classList.contains("focus"),
+      left:win.style.left, top:win.style.top, right:win.style.right,
+      width:win.style.width, height:win.style.height
+    })); }catch(e){}
+  }
+  function restoreUI(){
+    var ui={}; try{ ui=JSON.parse(localStorage.getItem(LS_UI))||{}; }catch(e){}
+    if(ui.focus) document.body.classList.add("focus");
+    ["left","top","right","width","height"].forEach(function(k){ if(ui[k]) win.style[k]=ui[k]; });
+    if(ui.open && ui.activeId && find(ui.activeId)) openNote(ui.activeId);
+  }
+  if(window.ResizeObserver){
+    new ResizeObserver(function(){ if(win.classList.contains("open")) persistUI(); }).observe(win);
+  }
+
+  read(); renderList(); restoreUI();
+})();
+</script>
+</body>
+</html>
